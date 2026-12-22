@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Mmx200Companion.Core.Audio;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -10,8 +11,10 @@ namespace Mmx200Companion.Windows.Audio;
 /// Windows allows for programs that share the devices with others.
 /// </summary>
 /// <remarks>
-/// Each run has a thread of its own, which opens the devices, waits for the end and closes them
-/// again. Stopping only signals to it, so it can be done from everywhere, even from an event.
+/// Each run has a thread of its own, which opens the devices, records until the end and closes
+/// them again. Stopping only signals to it, so it can be done from everywhere, even from an event.
+/// <see cref="WasapiCapture"/> is not used on purpose: it ends the whole process if Windows
+/// reports a failure while it is closing the microphone, as it can without the audio service.
 /// </remarks>
 public sealed class WasapiSidetone : ISidetone
 {
@@ -26,6 +29,10 @@ public sealed class WasapiSidetone : ISidetone
     private const int ReserveMilliseconds = 20;
 
     private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(5);
+
+    // Packets come every 10 ms. After this time without one, the microphone is asked anyway, which
+    // fails if it is gone.
+    private static readonly TimeSpan PacketTimeout = TimeSpan.FromMilliseconds(100);
 
     private readonly IAudioEndpoints _endpoints;
     private readonly Action<string>? _log;
@@ -140,41 +147,67 @@ public sealed class WasapiSidetone : ISidetone
         using var output = enumerator.GetDevice(outputId);
         using var mic = enumerator.GetDevice(micId);
         using var player = new WasapiOut(output, AudioClientShareMode.Shared, true, DeviceBufferMilliseconds);
-        using var recorder = new WasapiCapture(mic, true, DeviceBufferMilliseconds);
+        using var packetReady = new AutoResetEvent(false);
+        using var recorder = mic.AudioClient;
         var outputFormat = player.OutputWaveFormat;
-        var micFormat = recorder.WaveFormat;
+        var micFormat = recorder.MixFormat;
 
         // Windows converts to the sample rate asked for.
-        recorder.WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(
+        var format = WaveFormat.CreateIeeeFloatWaveFormat(
             outputFormat.SampleRate, Math.Min(micFormat.Channels, 2));
-        var buffer = new BufferedWaveProvider(recorder.WaveFormat)
+        recorder.Initialize(
+            AudioClientShareMode.Shared,
+            AudioClientStreamFlags.EventCallback
+                | AudioClientStreamFlags.AutoConvertPcm
+                | AudioClientStreamFlags.SrcDefaultQuality,
+            DeviceBufferMilliseconds * TimeSpan.TicksPerMillisecond,
+            0,
+            format,
+            Guid.Empty);
+        recorder.SetEventHandle(packetReady.SafeWaitHandle.DangerousGetHandle());
+        var packets = recorder.AudioCaptureClient;
+        var data = new byte[recorder.BufferSize * format.BlockAlign];
+
+        var buffer = new BufferedWaveProvider(format)
         {
-            BufferLength = recorder.WaveFormat.ConvertLatencyToByteSize(BufferMilliseconds),
+            BufferLength = format.ConvertLatencyToByteSize(BufferMilliseconds),
             DiscardOnBufferOverflow = true,
         };
         var volume = new VolumeSampleProvider(buffer.ToSampleProvider().ToStereo()) { Volume = _level };
-
-        recorder.DataAvailable += (_, e) =>
-        {
-            volume.Volume = _level;
-            buffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
-            LimitDelay(buffer);
-        };
-        recorder.RecordingStopped += (_, e) => session.End(e.Exception);
         player.PlaybackStopped += (_, e) => session.End(e.Exception);
 
         player.Init(volume);
-        recorder.StartRecording();
+        recorder.Start();
         player.Play();
-
-        // Closing the recorder while it is still starting could, with bad timing, never return.
-        SpinWait.SpinUntil(() => recorder.CaptureState != CaptureState.Starting, StartTimeout);
         if (session.HasEnded)
             return;
 
         session.SetOpened();
         Log($"sidetone started: microphone {micFormat}, output {outputFormat}");
-        session.WaitForEnd();
+
+        while (!session.WaitForEndOr(packetReady, PacketTimeout))
+        {
+            volume.Volume = _level;
+            ReadPackets(packets, data, buffer);
+            LimitDelay(buffer);
+        }
+    }
+
+    /// <summary>Moves everything that has been recorded so far to the buffer.</summary>
+    private static void ReadPackets(AudioCaptureClient packets, byte[] data, BufferedWaveProvider buffer)
+    {
+        while (packets.GetNextPacketSize() > 0)
+        {
+            var packet = packets.GetBuffer(out var frames, out var flags);
+            var length = frames * buffer.WaveFormat.BlockAlign;
+            if (flags.HasFlag(AudioClientBufferFlags.Silent))
+                Array.Clear(data, 0, length);
+            else
+                Marshal.Copy(packet, data, 0, length);
+
+            packets.ReleaseBuffer(frames);
+            buffer.AddSamples(data, 0, length);
+        }
     }
 
     /// <summary>Returns false if the session was not the current one any more.</summary>
@@ -219,21 +252,30 @@ public sealed class WasapiSidetone : ISidetone
     // Silent after Dispose(), when the owner may already have closed the log.
     private void Log(string message)
     {
-        if (!_disposed)
+        if (_disposed)
+            return;
+
+        try
+        {
             _log?.Invoke(message);
+        }
+        catch (Exception)
+        {
+            // There is nowhere left to report it, and unhandled it would end the whole process.
+        }
     }
 
     /// <summary>The state of one run.</summary>
     private sealed class Session
     {
-        // Need no disposal, because nobody uses their wait handles.
-        private readonly ManualResetEventSlim _opened = new();
-        private readonly ManualResetEventSlim _ended = new();
+        // Not disposed, because the end may still be signaled after the run.
+        private readonly ManualResetEvent _opened = new(false);
+        private readonly ManualResetEvent _ended = new(false);
         private Exception? _failure;
 
-        public bool IsRunning => _opened.IsSet && !_ended.IsSet;
+        public bool IsRunning => _opened.WaitOne(0) && !HasEnded;
 
-        public bool HasEnded => _ended.IsSet;
+        public bool HasEnded => _ended.WaitOne(0);
 
         /// <summary>The first failure, null if there was none.</summary>
         public Exception? Failure => _failure;
@@ -241,7 +283,7 @@ public sealed class WasapiSidetone : ISidetone
         /// <summary>Lets <see cref="WaitUntilOpened"/> return. Returns whether it already did.</summary>
         public bool SetOpened()
         {
-            var wasOpened = _opened.IsSet;
+            var wasOpened = _opened.WaitOne(0);
             _opened.Set();
             return wasOpened;
         }
@@ -254,8 +296,12 @@ public sealed class WasapiSidetone : ISidetone
         }
 
         /// <summary>Returns false if it takes longer than the timeout.</summary>
-        public bool WaitUntilOpened(TimeSpan timeout) => _opened.Wait(timeout);
+        public bool WaitUntilOpened(TimeSpan timeout) => _opened.WaitOne(timeout);
 
-        public void WaitForEnd() => _ended.Wait();
+        /// <summary>
+        /// Waits for the end, the signal or the timeout. Returns whether it was the end.
+        /// </summary>
+        public bool WaitForEndOr(WaitHandle signal, TimeSpan timeout) =>
+            WaitHandle.WaitAny([_ended, signal], timeout) == 0;
     }
 }
