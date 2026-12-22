@@ -55,6 +55,9 @@
                                HorizontalAlignment="Center"
                                Text="{x:Static p:Strings.NoReports}"
                                Visibility="{Binding Entries.Count, Converter={StaticResource VisibleIfNot}}" />
+
+                    <!-- No cache: with one, WPF sometimes measures rows of different height forever, and
+                         the app hangs. -->
                     <ListBox x:Name="Reports"
                              ItemsSource="{Binding Entries}"
                              ItemContainerStyle="{StaticResource ReportItem}"
@@ -63,8 +66,10 @@
                              Padding="0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              ScrollViewer.ScrollChanged="OnReportsScrolled"
+                             SizeChanged="OnReportsResized"
                              VirtualizingPanel.IsVirtualizing="True"
                              VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.CacheLength="0"
                              AutomationProperties.Name="{x:Static p:Strings.Reports}">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
