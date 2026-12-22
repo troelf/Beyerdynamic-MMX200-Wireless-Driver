@@ -199,7 +199,7 @@ public sealed class EqualizerServiceTests : IDisposable
     public void Config_txt_is_not_changed_when_the_backup_fails()
     {
         WriteConfig(Fixture);
-        Directory.CreateDirectory(_dir.File(BackupFile + ".tmp"));
+        Directory.CreateDirectory(_dir.File(BackupFile + ".mmx200-tmp"));
 
         var service = Service();
         service.Apply(Output, Mic);
@@ -214,19 +214,154 @@ public sealed class EqualizerServiceTests : IDisposable
     {
         var service = Service();
         _dir.Write(EqFile, "old");
-        var reader = File.Open(_dir.File(EqFile), FileMode.Open, FileAccess.Read, FileShare.Read);
-        var closing = new Thread(() =>
+        using var reader = OpenReader(EqFile);
+        BeforeMoveOf(EqFile, service, attempt =>
         {
-            Thread.Sleep(30);
-            reader.Dispose();
+            if (attempt == 2)
+                reader.Dispose();
         });
 
-        closing.Start();
         service.Apply(Output, Mic);
-        closing.Join();
 
         Assert.Null(service.LastError);
         Assert.Equal(EqConfigWriter.Build(Output, Mic), Read(EqFile));
+    }
+
+    [Fact]
+    public void Foreign_save_between_read_and_replace_survives()
+    {
+        WriteConfig("Preamp: -1 dB\r\n"u8);
+        var service = Service();
+        BeforeMoveOf(ConfigFile, service, attempt =>
+        {
+            if (attempt == 1)
+                WriteConfig("Preamp: -1 dB\r\nFilter 1: ON PK Fc 100 Hz Gain 3 dB Q 1"u8);
+        });
+
+        service.Apply(Output, Mic);
+
+        Assert.Equal(Include + "\r\nPreamp: -1 dB\r\nFilter 1: ON PK Fc 100 Hz Gain 3 dB Q 1", Read(ConfigFile));
+        Assert.Equal("Preamp: -1 dB\r\n", Read(BackupFile)); // the first original
+        Assert.Equal([ConfigFile, BackupFile, EqFile], Files());
+        Assert.Null(service.LastError);
+    }
+
+    [Fact]
+    public void Foreign_save_while_waiting_for_a_reader_survives()
+    {
+        WriteConfig("Preamp: -1 dB\r\n"u8);
+        var service = Service();
+        using var reader = OpenReader(ConfigFile);
+        BeforeMoveOf(ConfigFile, service, attempt =>
+        {
+            if (attempt == 2)
+            {
+                reader.Dispose();
+                WriteConfig("Preamp: -9 dB\r\n"u8);
+            }
+        });
+
+        service.Apply(Output, Mic);
+
+        Assert.Equal(Include + "\r\nPreamp: -9 dB\r\n", Read(ConfigFile));
+        Assert.Null(service.LastError);
+    }
+
+    [Fact]
+    public void Foreign_save_that_has_our_include_already_is_not_rewritten()
+    {
+        var longAgo = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        WriteConfig("Preamp: -1 dB\r\n"u8);
+        var service = Service();
+        BeforeMoveOf(ConfigFile, service, _ =>
+        {
+            WriteConfig("Include: mmx200-companion.txt\r\nPreamp: -9 dB\r\n"u8);
+            File.SetLastWriteTimeUtc(_dir.File(ConfigFile), longAgo);
+        });
+
+        service.Apply(Output, Mic);
+
+        Assert.Equal(Include + "\r\nPreamp: -9 dB\r\n", Read(ConfigFile));
+        Assert.Equal(longAgo, File.GetLastWriteTimeUtc(_dir.File(ConfigFile)));
+        Assert.Equal([ConfigFile, BackupFile, EqFile], Files());
+        Assert.Null(service.LastError);
+    }
+
+    [Fact]
+    public void Config_txt_that_appears_meanwhile_is_not_overwritten()
+    {
+        var service = Service();
+        BeforeMoveOf(ConfigFile, service, attempt =>
+        {
+            if (attempt == 1)
+                WriteConfig("Preamp: -9 dB\r\n"u8);
+        });
+
+        service.Apply(Output, Mic);
+
+        Assert.Equal(Include + "\r\nPreamp: -9 dB\r\n", Read(ConfigFile));
+        Assert.Equal("Preamp: -9 dB\r\n", Read(BackupFile));
+        Assert.Null(service.LastError);
+    }
+
+    [Fact]
+    public void Config_txt_that_keeps_changing_is_left_alone()
+    {
+        WriteConfig("Preamp: -1 dB\r\n"u8);
+        var service = Service();
+        var latest = "";
+        BeforeMoveOf(ConfigFile, service, attempt =>
+        {
+            latest = $"Preamp: -{attempt} dB\n";
+            WriteConfig(Encoding.ASCII.GetBytes(latest));
+        });
+
+        service.Apply(Output, Mic);
+
+        Assert.Equal(latest, Read(ConfigFile));
+        Assert.Equal([ConfigFile, BackupFile, EqFile], Files());
+        Assert.NotNull(service.LastError);
+        Assert.Single(_log);
+    }
+
+    [Fact]
+    public void Temporary_files_of_others_are_left_untouched()
+    {
+        string[] foreign = [ConfigFile + ".tmp", EqFile + ".tmp", BackupFile + ".tmp"];
+        foreach (var name in foreign)
+            _dir.Write(name, "foreign");
+        WriteConfig(Fixture);
+
+        var service = Service();
+        service.Apply(Output, Mic);
+
+        Assert.All(foreign, name => Assert.Equal("foreign", Read(name)));
+        Assert.Equal(foreign.Length + 3, Files().Length);
+        Assert.Null(service.LastError);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Factory_lines_enabled_again_by_the_user_stay_enabled(bool includeIsFirst)
+    {
+        var include = Encoding.ASCII.GetBytes(Include);
+        byte[] withIncludeFirst = [.. include, .. "\r\n"u8, .. Fixture];
+        WriteConfig(includeIsFirst ? withIncludeFirst : [.. Fixture, .. "\r\n"u8, .. include]);
+
+        Service().Apply(Output, Mic);
+
+        Assert.Equal(withIncludeFirst, File.ReadAllBytes(_dir.File(ConfigFile)));
+    }
+
+    [Fact]
+    public void Factory_lines_are_disabled_when_only_a_commented_include_is_present()
+    {
+        WriteConfig([.. "# Include: mmx200-companion.txt\r\n"u8, .. Fixture]);
+
+        Service().Apply(Output, Mic);
+
+        Assert.All(Read(ConfigFile).Split("\r\n")[1..], line => Assert.StartsWith("# ", line));
     }
 
     private EqualizerService Service()
@@ -235,6 +370,21 @@ public sealed class EqualizerServiceTests : IDisposable
         service.Refresh(OutputGuid, MicGuid);
         return service;
     }
+
+    /// <summary>Has the action called before every attempt to replace this file, with its number.</summary>
+    private void BeforeMoveOf(string name, EqualizerService service, Action<int> action)
+    {
+        var attempt = 0;
+        service.BeforeMove = path =>
+        {
+            if (path == _dir.File(name))
+                action(++attempt);
+        };
+    }
+
+    // As Equalizer APO opens its files.
+    private FileStream OpenReader(string name) =>
+        File.Open(_dir.File(name), FileMode.Open, FileAccess.Read, FileShare.Read);
 
     private void WriteConfig(ReadOnlySpan<byte> content) => File.WriteAllBytes(_dir.File(ConfigFile), content);
 

@@ -16,7 +16,10 @@ public sealed class EqualizerService(IApoLocator locator, Action<string>? log = 
 
     private const string ConfigName = "config.txt";
 
-    private const int MoveAttempts = 10;
+    // Our own ending, so that we never touch the temporary files of others.
+    private const string TempSuffix = ".mmx200-tmp";
+
+    private const int EditAttempts = 5, MoveAttempts = 10;
 
     private static readonly TimeSpan MoveRetryDelay = TimeSpan.FromMilliseconds(10);
 
@@ -25,6 +28,11 @@ public sealed class EqualizerService(IApoLocator locator, Action<string>? log = 
 
     /// <summary>Why the last <see cref="Apply"/> failed; null if it did not.</summary>
     public string? LastError { get; private set; }
+
+    /// <summary>
+    /// For tests: called before every attempt to put a new file in place, with the path of the file.
+    /// </summary>
+    internal Action<string>? BeforeMove { get; set; }
 
     /// <summary>Looks for Equalizer APO again.</summary>
     /// <param name="outputGuid">The output endpoint in braces; null if there is none.</param>
@@ -44,7 +52,8 @@ public sealed class EqualizerService(IApoLocator locator, Action<string>? log = 
         try
         {
             // Our file comes first, so that "config.txt" never includes a missing one.
-            Replace(Path.Combine(dir, FileName), Encoding.UTF8.GetBytes(EqConfigWriter.Build(output, mic)));
+            var settings = Encoding.UTF8.GetBytes(EqConfigWriter.Build(output, mic));
+            TryReplace(Path.Combine(dir, FileName), settings, overwrite: true);
             UpdateConfig(dir);
         }
         catch (Exception e) when (IsIoError(e))
@@ -54,24 +63,67 @@ public sealed class EqualizerService(IApoLocator locator, Action<string>? log = 
         }
     }
 
-    private static void UpdateConfig(string dir)
+    /// <summary>
+    /// Edits "config.txt", which the user and other programs edit as well. If it changes in the
+    /// meantime, the edit starts again with the new content.
+    /// </summary>
+    private void UpdateConfig(string dir)
     {
         var path = Path.Combine(dir, ConfigName);
-        var original = File.Exists(path) ? File.ReadAllBytes(path) : null;
+        for (var attempt = 0; attempt < EditAttempts; attempt++)
+        {
+            var original = ReadIfExists(path);
+            var content = Decode(original ?? []);
+            var updated = Edit(content);
+            if (updated == content)
+                return;
 
-        var content = Decode(original ?? []);
-        var updated = ConfigTxtEditor.IsFactoryDefault(content)
-            ? ConfigTxtEditor.DisableFactoryDefaults(content)
-            : content;
-        updated = ConfigTxtEditor.EnsureIncludeFirst(updated);
-        if (updated == content)
-            return;
+            if (original is not null)
+                CreateBackup(dir, original);
 
-        var backup = Path.Combine(dir, BackupName);
-        if (original is not null && !File.Exists(backup))
-            Replace(backup, original);
+            if (TryReplace(path, Encode(updated), overwrite: original is not null, () => HasContent(path, original)))
+                return;
+        }
 
-        Replace(path, Encode(updated));
+        throw new IOException($"{path} is being changed by another program all the time.");
+    }
+
+    private static string Edit(string content)
+    {
+        // Only when setting up: whoever enables these lines again later wants to keep them.
+        if (!ConfigTxtEditor.HasInclude(content) && ConfigTxtEditor.IsFactoryDefault(content))
+            content = ConfigTxtEditor.DisableFactoryDefaults(content);
+
+        return ConfigTxtEditor.EnsureIncludeFirst(content);
+    }
+
+    private void CreateBackup(string dir, byte[] original)
+    {
+        var path = Path.Combine(dir, BackupName);
+        if (!File.Exists(path))
+            TryReplace(path, original, overwrite: false);
+    }
+
+    private static byte[]? ReadIfExists(string path)
+    {
+        try
+        {
+            return File.ReadAllBytes(path);
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    /// <param name="path">The file.</param>
+    /// <param name="expected">The expected content; null if there should be no file.</param>
+    private static bool HasContent(string path, byte[]? expected)
+    {
+        var current = ReadIfExists(path);
+        return current is null || expected is null
+            ? current == expected
+            : current.AsSpan().SequenceEqual(expected);
     }
 
     // The file may be in UTF-8 or in any code page. As Latin-1, every byte is one character, so that
@@ -86,37 +138,55 @@ public sealed class EqualizerService(IApoLocator locator, Action<string>? log = 
             ? [.. Encoding.UTF8.Preamble, .. Encoding.Latin1.GetBytes(content[1..])]
             : Encoding.Latin1.GetBytes(content);
 
-    private static void Replace(string path, byte[] content)
+    /// <summary>Puts a file with this content in place, by way of a temporary one.</summary>
+    /// <remarks>
+    /// Equalizer APO reads its files a few milliseconds after every change in the folder, in every
+    /// audio stream. A file cannot be replaced while it is being read, so this is tried several times.
+    /// </remarks>
+    /// <param name="path">The file.</param>
+    /// <param name="content">Its new content.</param>
+    /// <param name="overwrite">Whether the file may exist.</param>
+    /// <param name="isStillWanted">Asked right before every try; null stands for always.</param>
+    /// <returns>False if it was not wanted any more. Then the file has not been changed.</returns>
+    private bool TryReplace(string path, byte[] content, bool overwrite, Func<bool>? isStillWanted = null)
     {
         // A crash while writing must not leave half a file behind.
-        var temp = path + ".tmp";
-        File.WriteAllBytes(temp, content);
+        var temp = path + TempSuffix;
         try
         {
-            MoveWhenUnused(temp, path);
+            File.WriteAllBytes(temp, content);
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    BeforeMove?.Invoke(path);
+                    if (isStillWanted?.Invoke() == false)
+                        return false;
+
+                    File.Move(temp, path, overwrite);
+                    return true;
+                }
+                catch (Exception e) when (IsIoError(e) && attempt < MoveAttempts)
+                {
+                    Thread.Sleep(MoveRetryDelay);
+                }
+            }
         }
-        catch
+        finally
         {
-            File.Delete(temp);
-            throw;
+            DeleteTemp(temp);
         }
     }
 
-    // Equalizer APO reads its files a few milliseconds after every change in the folder, in every
-    // audio stream. A file cannot be replaced while it is being read.
-    private static void MoveWhenUnused(string source, string target)
+    private static void DeleteTemp(string temp)
     {
-        for (var attempt = 1; ; attempt++)
+        try
         {
-            try
-            {
-                File.Move(source, target, overwrite: true);
-                return;
-            }
-            catch (Exception e) when (IsIoError(e) && attempt < MoveAttempts)
-            {
-                Thread.Sleep(MoveRetryDelay);
-            }
+            File.Delete(temp);
+        }
+        catch (Exception e) when (IsIoError(e))
+        {
+            // Must not hide the actual error. The next Apply() overwrites the file.
         }
     }
 

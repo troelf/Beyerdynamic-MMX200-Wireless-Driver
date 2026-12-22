@@ -157,6 +157,19 @@ public class ConfigTxtEditorTests
         Assert.Equal(Include + "\r\n", ConfigTxtEditor.EnsureIncludeFirst(""));
     }
 
+    [Theory]
+    [InlineData("Include: mmx200-companion.txt", true)]
+    [InlineData("Preamp: -3 dB\r\n  Include:MMX200-Companion.txt \r\nDevice: all\r\n", true)]
+    [InlineData("\uFEFFInclude: mmx200-companion.txt\n", true)]
+    [InlineData("# Include: mmx200-companion.txt", false)]
+    [InlineData("include: mmx200-companion.txt", false)]
+    [InlineData("Include: example.txt", false)]
+    [InlineData("", false)]
+    public void HasInclude_finds_the_include_anywhere(string content, bool expected)
+    {
+        Assert.Equal(expected, ConfigTxtEditor.HasInclude(content));
+    }
+
     // Also checks that the lines known to the editor are those of the file.
     [Fact]
     public void Fixture_is_factory_default()

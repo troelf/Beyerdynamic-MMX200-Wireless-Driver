@@ -11,10 +11,9 @@ namespace Mmx200Companion.Core.Equalizer;
 public static class ConfigTxtEditor
 {
     /// <summary>The line that makes Equalizer APO read the file of this app.</summary>
-    public const string IncludeLine = "Include: mmx200-companion.txt";
+    public const string IncludeLine = IncludeCommand + ": " + EqualizerService.FileName;
 
     private const string IncludeCommand = "Include";
-    private const string IncludedFile = "mmx200-companion.txt";
 
     private const string ByteOrderMark = "\uFEFF";
 
@@ -73,6 +72,9 @@ public static class ConfigTxtEditor
         return mark + (lacksFinalLineEnding ? WithoutFinalLineEnding(text) : text);
     }
 
+    /// <summary>Whether <see cref="IncludeLine"/> is there, no matter where.</summary>
+    public static bool HasInclude(string content) => Split(content).Lines.Exists(line => IsInclude(line));
+
     /// <summary>
     /// Whether the active lines, apart from <see cref="IncludeLine"/>, are exactly those that
     /// Equalizer APO comes with. Blanks around the lines do not matter.
@@ -117,7 +119,7 @@ public static class ConfigTxtEditor
         return colon >= 0
             && text[..colon].Trim(Blanks).Equals(IncludeCommand, commandComparison)
             && text[(colon + 1)..].TrimStart(Blanks).TrimEnd(' ')
-                .Equals(IncludedFile, StringComparison.OrdinalIgnoreCase);
+                .Equals(EqualizerService.FileName, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Splits into the byte order mark, if any, and the lines with their line endings.</summary>
