@@ -10,9 +10,7 @@ using Mmx200Companion.Windows;
 using Mmx200Companion.Windows.Audio;
 using Mmx200Companion.Windows.Device;
 using Mmx200Companion.Windows.Equalizer;
-#if !DEBUG
 using Mmx200Companion.Windows.Settings;
-#endif
 
 namespace Mmx200Companion.App;
 
@@ -22,7 +20,14 @@ public partial class App : Application
     private const string InstanceName = "Mmx200Companion";
 
     // For automated checks: exits after that many seconds, in the same way as the tray menu does.
+    // Such a run also leaves the autostart of Windows alone.
     private const string ExitAfterSwitch = "--exit-after";
+
+#if DEBUG
+    private const bool IsDebugBuild = true;
+#else
+    private const bool IsDebugBuild = false;
+#endif
 
     // For what the background still has to do on exit, such as writing the last equalizer change.
     private static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(3);
@@ -56,7 +61,8 @@ public partial class App : Application
                 typeof(FrameworkElement),
                 new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(CultureInfo.CurrentCulture.IetfLanguageTag)));
 
-            Compose();
+            // The switch alone counts, even if its value turns out to be wrong below.
+            Compose(exitsByItself: e.Args.Contains(ExitAfterSwitch));
             ExitAfter(e.Args);
         }
         catch (Exception exception)
@@ -107,7 +113,7 @@ public partial class App : Application
         }
     }
 
-    private void Compose()
+    private void Compose(bool exitsByItself)
     {
         Action<string> log = _logger.Write;
 
@@ -122,7 +128,7 @@ public partial class App : Application
             new EqualizerService(new RegistryApoLocator(log), log),
             new ProfileStore(AppPaths.Settings, log),
             new SettingsStore(AppPaths.Settings, log),
-            CreateAutostart(log),
+            CreateAutostart(exitsByItself, log),
             new UiDispatcher(Dispatcher),
             _background);
         _viewModel.PropertyChanged += LogLink;
@@ -131,13 +137,12 @@ public partial class App : Application
         _viewModel.Start();
     }
 
-    // A build under development must not end up in the autostart of Windows.
-    private static IAutostart CreateAutostart(Action<string> log) =>
-#if DEBUG
-        new NoAutostart();
-#else
-        new RunKeyAutostart(Environment.ProcessPath!, log);
-#endif
+    // Neither a build under development nor an automated check of the published app must end up in
+    // the autostart of Windows.
+    private static IAutostart CreateAutostart(bool exitsByItself, Action<string> log) =>
+        AutostartPolicy.UsesWindows(IsDebugBuild, exitsByItself)
+            ? new RunKeyAutostart(Environment.ProcessPath!, log)
+            : new NoAutostart();
 
     private void ExitAfter(string[] args)
     {

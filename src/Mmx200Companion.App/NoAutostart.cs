@@ -1,9 +1,11 @@
-#if DEBUG
 using Mmx200Companion.Core.Settings;
 
 namespace Mmx200Companion.App;
 
-/// <summary>Leaves the autostart of Windows alone. For builds under development.</summary>
+/// <summary>
+/// Leaves the autostart of Windows alone. For the runs that <see cref="AutostartPolicy"/> keeps away
+/// from it.
+/// </summary>
 internal sealed class NoAutostart : IAutostart
 {
     public bool Enabled
@@ -12,4 +14,3 @@ internal sealed class NoAutostart : IAutostart
         set { }
     }
 }
-#endif
