@@ -1,0 +1,19 @@
+<Project>
+
+  <PropertyGroup>
+    <LangVersion>default</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- Short build output paths (out\bin\App, out\obj\Core.Tests, ...). Without Windows long
+       path support, MSBuild cannot see files beyond 260 characters, which the default
+       per-project bin\obj layout exceeds when the repository sits in a deep folder. -->
+  <PropertyGroup>
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)out</ArtifactsPath>
+    <ArtifactsProjectName>$(MSBuildProjectName.Replace('Mmx200Companion.', ''))</ArtifactsProjectName>
+  </PropertyGroup>
+
+</Project>
