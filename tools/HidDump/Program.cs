@@ -1,26 +1,45 @@
 // Prints what the dongle reports and the volume of its audio endpoints, for checks by hand.
-// It only reads.
+// It only reads. With "sidetone", it instead plays the microphone of the headset back on the
+// headset, at a level of 0…1 (default 0.2).
 // Usage: dotnet run --project tools/HidDump [-- seconds]     (without seconds: until Ctrl+C)
+//        dotnet run --project tools/HidDump -- sidetone [seconds [level]]
 
+using System.Globalization;
 using Mmx200Companion.Core.Audio;
 using Mmx200Companion.Windows.Audio;
 using Mmx200Companion.Windows.Device;
 
-var duration = Timeout.InfiniteTimeSpan;
-if (args.Length > 0)
+var isSidetone = args is ["sidetone", ..];
+var numbers = isSidetone ? args[1..] : args;
+var seconds = 0;
+var level = 0.2f;
+if (numbers.Length > (isSidetone ? 2 : 1)
+    || (numbers.Length > 0 && (!int.TryParse(numbers[0], out seconds) || seconds <= 0))
+    || (numbers.Length > 1 && !float.TryParse(numbers[1], CultureInfo.InvariantCulture, out level)))
 {
-    if (!int.TryParse(args[0], out var seconds) || seconds <= 0)
-    {
-        Console.Error.WriteLine("Usage: HidDump [seconds]");
-        return 1;
-    }
-
-    duration = TimeSpan.FromSeconds(seconds);
+    Console.Error.WriteLine("Usage: HidDump [seconds] | HidDump sidetone [seconds [level]]");
+    return 1;
 }
+
+var duration = seconds > 0 ? TimeSpan.FromSeconds(seconds) : Timeout.InfiniteTimeSpan;
 
 using var endpoints = new DongleAudioEndpoints(message => Print($"[{message}]"));
 endpoints.EndpointsChanged += ShowEndpoints;
 ShowEndpoints();
+
+if (isSidetone)
+{
+    using var sidetone = new WasapiSidetone(endpoints, message => Print($"[{message}]")) { Level = level };
+    sidetone.Stopped += () => Print($"sidetone failed, running: {sidetone.Running}");
+    sidetone.Start();
+    Print($"sidetone running: {sidetone.Running}, level {sidetone.Level:P0}");
+    Thread.Sleep(duration);
+
+    sidetone.Stop();
+    Print($"sidetone running: {sidetone.Running}");
+    Thread.Sleep(500); // For the message that the devices are closed.
+    return 0;
+}
 
 using var monitor = new HidDongleMonitor(message => Print($"[{message}]"));
 monitor.PresenceChanged += present => Print(present ? "dongle present" : "dongle missing");
