@@ -26,6 +26,8 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(new EqSelection(false, "Neutral"), settings.MicEq);
         Assert.Equal(0.3, settings.SidetoneLevel);
         Assert.False(settings.SidetoneNoticeShown);
+        Assert.Null(settings.LastOutputEndpointGuid);
+        Assert.Null(settings.LastMicEndpointGuid);
         Assert.False(Directory.Exists(_dir.Path)); // loading creates nothing
         Assert.Empty(_log);
     }
@@ -43,6 +45,8 @@ public sealed class SettingsStoreTests : IDisposable
             MicEq = new(true, "Stimme klar"),
             SidetoneLevel = 0.75,
             SidetoneNoticeShown = true,
+            LastOutputEndpointGuid = "{03974355-2716-4cb8-9290-1a61678792d3}",
+            LastMicEndpointGuid = "{82b1f11e-6a46-44bf-b0a9-4649a0b67b07}",
         };
 
         Store().Save(settings);
@@ -189,7 +193,52 @@ public sealed class SettingsStoreTests : IDisposable
         var text = File.ReadAllText(_dir.File(FileName));
 
         Assert.DoesNotContain("\"ProfileName\": \"\"", text);
-        Assert.DoesNotContain("null", text);
+        Assert.DoesNotContain("\"MicEq\": null", text);
+    }
+
+    // They go into a file of Equalizer APO as they are.
+    [Theory]
+    [InlineData("null", null)]
+    [InlineData("\"\"", null)]
+    [InlineData("\"Speakers\"", null)]
+    [InlineData("\"03974355-2716-4cb8-9290-1a61678792d3\"", null)]
+    [InlineData("\"{0.0.0.00000000}.{03974355-2716-4cb8-9290-1a61678792d3}\"", null)]
+    [InlineData("\"{03974355-2716-4cb8-9290-1a61678792d3}\\r\\nPreamp: 9 dB\"", null)]
+    [InlineData("\"{03974355-2716-4CB8-9290-1A61678792D3}\"", "{03974355-2716-4cb8-9290-1a61678792d3}")]
+    public void Only_a_guid_in_braces_is_taken_for_an_endpoint(string stored, string? expected)
+    {
+        _dir.Write(FileName, $$"""{ "LastOutputEndpointGuid": {{stored}}, "LastMicEndpointGuid": {{stored}} }""");
+
+        var settings = Store().Load();
+
+        Assert.Equal(expected, settings.LastOutputEndpointGuid);
+        Assert.Equal(expected, settings.LastMicEndpointGuid);
+    }
+
+    [Fact]
+    public void Last_load_tells_what_came_of_it()
+    {
+        var store = Store();
+        Assert.Null(store.LastLoad);
+
+        store.Load();
+        Assert.Equal(LoadResult.Missing, store.LastLoad);
+
+        _dir.Write(FileName, "{}");
+        store.Load();
+        Assert.Equal(LoadResult.Stored, store.LastLoad);
+
+        using (File.Open(_dir.File(FileName), FileMode.Open, FileAccess.Read, FileShare.None))
+            store.Load();
+        Assert.Equal(LoadResult.Unreadable, store.LastLoad);
+
+        _dir.Write(FileName, "{ \"Start");
+        using (File.Open(_dir.File(FileName), FileMode.Open, FileAccess.Read, FileShare.Read))
+            store.Load();
+        Assert.Equal(LoadResult.Unreadable, store.LastLoad); // it is still there
+
+        store.Load();
+        Assert.Equal(LoadResult.Corrupt, store.LastLoad);
     }
 
     [Fact]

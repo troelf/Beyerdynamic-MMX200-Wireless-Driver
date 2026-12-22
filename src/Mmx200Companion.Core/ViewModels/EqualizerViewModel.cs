@@ -17,8 +17,13 @@ public sealed class EqualizerViewModel : ObservableObject, IDisposable
     private readonly IBackgroundRunner _background;
     private readonly Debouncer _apply;
 
+    // The endpoints that are there now, unlike those the equalizers are applied to.
     private string? _outputGuid;
     private string? _micGuid;
+
+    // Only used in the background: the config folder and the content that Equalizer APO has got.
+    private (string? Dir, string Content)? _applied;
+
     private ApoStatus _status = ApoStatus.NotInstalled;
     private string? _applyError;
     private string? _profileError;
@@ -35,7 +40,7 @@ public sealed class EqualizerViewModel : ObservableObject, IDisposable
         _profiles = profiles;
         _ui = ui;
         _background = background;
-        _apply = new Debouncer(() => UseService(_service.Apply), ui, time);
+        _apply = new Debouncer(() => UseService(Apply), ui, time);
 
         Output = new EqSideViewModel(EqTarget.Output, profiles, settings);
         Mic = new EqSideViewModel(EqTarget.Mic, profiles, settings);
@@ -124,27 +129,37 @@ public sealed class EqualizerViewModel : ObservableObject, IDisposable
     /// <summary>
     /// Looks for Equalizer APO again, which may have been installed or set up in the meantime.
     /// </summary>
-    public void Refresh() => UseService((output, mic) =>
+    public void Refresh()
     {
-        var previous = _service.Status;
-        _service.Refresh(output.EndpointGuid, mic.EndpointGuid);
+        var (outputGuid, micGuid) = (_outputGuid, _micGuid);
+        UseService((output, mic) =>
+        {
+            var previous = _service.Status;
+            _service.Refresh(outputGuid, micGuid);
 
-        // Not without need: Equalizer APO loads its files again whenever one is written.
-        if (_service.Status != previous || _service.LastError is not null)
-            _service.Apply(output, mic);
-    });
+            // Not without need: Equalizer APO loads its files again whenever one is written.
+            if (_service.Status != previous || _service.LastError is not null)
+                Apply(output, mic);
+        });
+    }
 
-    /// <summary>Applies the equalizers to these endpoints from now on.</summary>
+    /// <summary>
+    /// Applies the equalizers to these endpoints from now on. One that is gone keeps its equalizer:
+    /// it may come back when the app is not running, and Equalizer APO works without the app.
+    /// </summary>
     /// <param name="outputGuid">The output endpoint in braces; null if there is none.</param>
     /// <param name="micGuid">The microphone endpoint in braces; null if there is none.</param>
     internal void UseEndpoints(string? outputGuid, string? micGuid)
     {
         _outputGuid = outputGuid;
         _micGuid = micGuid;
+        Output.RememberEndpoint(outputGuid);
+        Mic.RememberEndpoint(micGuid);
         UseService((output, mic) =>
         {
             _service.Refresh(outputGuid, micGuid);
-            _service.Apply(output, mic);
+            if (_applied != Wanted(output, mic))
+                Apply(output, mic);
         });
     }
 
@@ -159,11 +174,21 @@ public sealed class EqualizerViewModel : ObservableObject, IDisposable
         _apply.Restart();
     }
 
+    // In the background.
+    private void Apply(EqSide output, EqSide mic)
+    {
+        _service.Apply(output, mic);
+        _applied = _service.LastError is null ? Wanted(output, mic) : null;
+    }
+
+    private (string? Dir, string Content) Wanted(EqSide output, EqSide mic) =>
+        (_service.Status.ConfigDir, EqConfigWriter.Build(output, mic));
+
     /// <summary>Has the action run in the background with the current values, then shows the result.</summary>
     private void UseService(Action<EqSide, EqSide> action)
     {
-        var output = Output.ToEqSide(_outputGuid);
-        var mic = Mic.ToEqSide(_micGuid);
+        var output = Output.ToEqSide();
+        var mic = Mic.ToEqSide();
         _background.Run(() =>
         {
             action(output, mic);
@@ -286,10 +311,23 @@ public sealed class EqSideViewModel : ObservableObject
             : _settings.Current with { MicEq = value });
     }
 
+    /// <summary>The endpoint that is there now or, if there is none, was there last.</summary>
+    private string? LastEndpointGuid =>
+        _target == EqTarget.Output ? _settings.Current.LastOutputEndpointGuid : _settings.Current.LastMicEndpointGuid;
+
+    /// <param name="guid">The endpoint in braces; null if there is none, which changes nothing.</param>
+    internal void RememberEndpoint(string? guid)
+    {
+        if (guid is not null)
+            _settings.Remember(_target == EqTarget.Output
+                ? _settings.Current with { LastOutputEndpointGuid = guid }
+                : _settings.Current with { LastMicEndpointGuid = guid });
+    }
+
     /// <summary>The current values, whether saved or not, as a profile.</summary>
     internal EqProfile ToProfile(string name) => new(name, PreampDb, [.. Bands.Select(band => band.GainDb)]);
 
-    internal EqSide ToEqSide(string? endpointGuid) => new(endpointGuid, Enabled, ToProfile(ProfileName));
+    internal EqSide ToEqSide() => new(LastEndpointGuid, Enabled, ToProfile(ProfileName));
 
     /// <summary>Makes this the selected profile and shows its values.</summary>
     internal void Select(EqProfile profile)

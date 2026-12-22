@@ -12,11 +12,20 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     private readonly IAutostart _autostart;
     private readonly Debouncer _save;
 
+    // False while there is a file that could not be read. It may well be readable the next time, so
+    // that only the user may replace it.
+    private bool _maySaveUnasked;
+
     public SettingsViewModel(SettingsStore store, IAutostart autostart, IUiDispatcher ui, TimeProvider time)
     {
         Current = store.Load();
         _autostart = autostart;
         _save = new Debouncer(() => store.Save(Current), ui, time);
+        _maySaveUnasked = store.LastLoad != LoadResult.Unreadable;
+
+        // What the user has chosen is unknown then, but Windows still knows it.
+        if (store.LastLoad is LoadResult.Corrupt or LoadResult.Unreadable)
+            Remember(Current with { StartWithWindows = autostart.Enabled });
     }
 
     public bool StartWithWindows
@@ -50,21 +59,33 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
 
     internal AppSettings Current { get; private set; }
 
-    /// <summary>Changes the settings and has them saved. Returns false if they are the same.</summary>
+    /// <summary>
+    /// Changes the settings on behalf of the user and has them saved. Returns false if they are the
+    /// same.
+    /// </summary>
     internal bool Update(AppSettings settings)
     {
-        settings = SettingsStore.Corrected(settings);
-        if (settings == Current)
+        if (!SetCurrent(settings))
             return false;
 
-        Current = settings;
+        _maySaveUnasked = true;
         _save.Restart();
         return true;
     }
 
     /// <summary>
+    /// Changes settings the user does not know of. They are saved as well, but only together with a
+    /// change by the user if that replaces a file that could not be read.
+    /// </summary>
+    internal void Remember(AppSettings settings)
+    {
+        if (SetCurrent(settings) && _maySaveUnasked)
+            _save.Restart();
+    }
+
+    /// <summary>
     /// Makes Windows follow the setting, which it does not do yet when the app runs for the first
-    /// time.
+    /// time. Changes nothing if the settings could not be loaded.
     /// </summary>
     internal void ApplyAutostart()
     {
@@ -74,6 +95,16 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
 
     /// <summary>Saves what has not been saved yet.</summary>
     public void Dispose() => _save.Dispose();
+
+    private bool SetCurrent(AppSettings settings)
+    {
+        settings = SettingsStore.Corrected(settings);
+        if (settings == Current)
+            return false;
+
+        Current = settings;
+        return true;
+    }
 
     private bool Change(AppSettings settings, [CallerMemberName] string? property = null)
     {

@@ -652,6 +652,29 @@ public sealed class MainViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Eq_stays_in_effect_when_unplugged_and_closed_and_started_without_dongle()
+    {
+        InstallApo();
+        var viewModel = StartConnectable(
+            new AppSettings { OutputEq = new(true, "Bass"), MicEq = new(true, "Stimme klar") });
+        var applied = File.ReadAllText(EqFile);
+        Assert.Contains($"Device: {FakeAudioEndpoints.OutputGuid}\r\n", applied);
+        Assert.Contains($"Device: {FakeAudioEndpoints.MicGuid}\r\n", applied);
+
+        _endpoints.Replace(null, null);
+        _monitor.Unplug();
+        Assert.Equal((null, null), _locator.Asked);
+        Assert.Equal(applied, File.ReadAllText(EqFile));
+
+        viewModel.Dispose();
+        Assert.Equal(applied, File.ReadAllText(EqFile));
+
+        Start();
+        Assert.Equal((null, null), _locator.Asked);
+        Assert.Equal(applied, File.ReadAllText(EqFile));
+    }
+
+    [Fact]
     public void Eq_error_is_shown()
     {
         InstallApo();
@@ -668,11 +691,89 @@ public sealed class MainViewModelTests : IDisposable
     // --- Start, threads and end ---
 
     [Fact]
-    public void Start_applies_the_autostart_setting()
+    public void First_start_switches_the_autostart_on()
     {
         Start();
 
         Assert.True(_autostart.Enabled);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Start_applies_the_stored_autostart_setting(bool enabled)
+    {
+        _autostart.Enabled = !enabled;
+
+        Start(new AppSettings { StartWithWindows = enabled });
+
+        Assert.Equal(enabled, _autostart.Enabled);
+    }
+
+    // The user may have switched it off, which nobody knows any more.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Corrupt_settings_leave_the_autostart_as_it_is(bool enabled)
+    {
+        _autostart.Enabled = enabled;
+        _dir.Write(SettingsFile, "{ \"Start");
+
+        var viewModel = StartConnectable();
+        Assert.Equal(enabled, viewModel.Settings.StartWithWindows);
+        viewModel.Dispose();
+        Start(); // with what has been saved since, if anything
+
+        Assert.Equal(enabled, _autostart.Enabled);
+        Assert.Equal(1, _autostart.WriteCount); // only the one of this test
+    }
+
+    [Fact]
+    public void Autostart_can_be_switched_on_after_corrupt_settings()
+    {
+        _dir.Write(SettingsFile, "{ \"Start");
+        var viewModel = Start();
+
+        viewModel.Settings.StartWithWindows = true;
+
+        Assert.True(_autostart.Enabled);
+    }
+
+    // It may well be readable the next time, so only what the user does may replace it.
+    [Fact]
+    public void Unreadable_settings_leave_the_autostart_and_the_file_as_they_are()
+    {
+        var stored = new AppSettings { StartWithWindows = false, VolumeGuardPercent = 30 };
+        var viewModel = StartWithUnreadableSettings(stored);
+        _endpoints.Replace(_output, _mic);
+        viewModel.Dispose();
+
+        Assert.False(_autostart.Enabled);
+        Assert.Equal(0, _autostart.WriteCount);
+        Assert.Equal(stored, Stored());
+        Assert.False(File.Exists(_dir.File(SettingsFile + ".bad")));
+    }
+
+    [Fact]
+    public void Change_by_the_user_after_unreadable_settings_is_saved_with_everything_else()
+    {
+        var viewModel = StartWithUnreadableSettings(new AppSettings { StartWithWindows = false });
+        _endpoints.Replace(_output, _mic);
+
+        viewModel.Settings.VolumeGuardPercent = 40;
+        _time.Advance(150);
+
+        Assert.Equal(40, Stored().VolumeGuardPercent);
+        Assert.False(Stored().StartWithWindows);
+        Assert.Equal(FakeAudioEndpoints.OutputGuid, Stored().LastOutputEndpointGuid);
+        Assert.True(File.Exists(_dir.File(SettingsFile + ".bad")));
+
+        _endpoints.Replace(null, null);
+        _endpoints.OutputGuidNow = "{5c1a3f0e-7b2d-4e6f-8a90-b1c2d3e4f506}";
+        _endpoints.Replace(_output, _mic);
+        _time.Advance(150);
+
+        Assert.Equal(_endpoints.OutputGuidNow, Stored().LastOutputEndpointGuid);
     }
 
     [Fact]
@@ -791,6 +892,8 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Null(_monitor.PresenceSubscribers);
     }
 
+    private const string SettingsFile = "settings.json";
+
     private string EqFile => _apoDir.File(EqualizerService.FileName);
 
     private AppSettings Stored() => new SettingsStore(_dir.Path).Load();
@@ -811,6 +914,17 @@ public sealed class MainViewModelTests : IDisposable
     private MainViewModel Start(AppSettings? stored = null)
     {
         var viewModel = Create(stored);
+        viewModel.Start();
+        return viewModel;
+    }
+
+    private MainViewModel StartWithUnreadableSettings(AppSettings stored)
+    {
+        new SettingsStore(_dir.Path).Save(stored);
+        MainViewModel viewModel;
+        using (File.Open(_dir.File(SettingsFile), FileMode.Open, FileAccess.Read, FileShare.None))
+            viewModel = Create();
+
         viewModel.Start();
         return viewModel;
     }

@@ -13,4 +13,13 @@ public sealed record AppSettings
     public EqSelection MicEq { get; init; } = new(false, "Neutral");
     public double SidetoneLevel { get; init; } = 0.3;         // 0…1
     public bool SidetoneNoticeShown { get; init; } = false;
+
+    /// <summary>
+    /// The output endpoint of the dongle that was there last, in braces; null if there never was one.
+    /// The equalizer keeps working for it while the dongle is unplugged.
+    /// </summary>
+    public string? LastOutputEndpointGuid { get; init; }
+
+    /// <summary>The same for the microphone.</summary>
+    public string? LastMicEndpointGuid { get; init; }
 }

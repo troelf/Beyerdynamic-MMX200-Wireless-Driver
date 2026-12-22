@@ -16,10 +16,14 @@ public sealed class SettingsStore(string dir, Action<string>? log = null)
     // There is a file whose content is not in the settings that Load() returned.
     private bool _isFileUnread;
 
+    /// <summary>What came of the last <see cref="Load"/>; null before the first one.</summary>
+    public LoadResult? LastLoad { get; private set; }
+
     /// <summary>The stored settings; the defaults if there are none or they cannot be read.</summary>
     public AppSettings Load()
     {
-        _isFileUnread = !_file.TryRead(out var settings);
+        LastLoad = _file.Read(out var settings);
+        _isFileUnread = LastLoad == LoadResult.Unreadable;
         return Corrected(settings ?? Defaults);
     }
 
@@ -45,7 +49,12 @@ public sealed class SettingsStore(string dir, Action<string>? log = null)
             : Defaults.SidetoneLevel,
         OutputEq = Corrected(s.OutputEq),
         MicEq = Corrected(s.MicEq),
+        LastOutputEndpointGuid = CorrectedGuid(s.LastOutputEndpointGuid),
+        LastMicEndpointGuid = CorrectedGuid(s.LastMicEndpointGuid),
     };
+
+    private static string? CorrectedGuid(string? guid) =>
+        Guid.TryParseExact(guid, "B", out var parsed) ? parsed.ToString("B") : null;
 
     // The file may hold null where the type does not allow it.
     private static EqSelection Corrected(EqSelection? selection)

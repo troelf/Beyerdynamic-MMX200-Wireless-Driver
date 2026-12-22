@@ -8,8 +8,11 @@ internal sealed class FakeAudioEndpoints : IAudioEndpoints
     public const string OutputGuid = "{03974355-2716-4cb8-9290-1a61678792d3}";
     public const string MicGuid = "{82b1f11e-6a46-44bf-b0a9-4649a0b67b07}";
 
+    /// <summary>Another one than <see cref="OutputGuid"/> stands for another USB port.</summary>
+    public string OutputGuidNow { get; set; } = OutputGuid;
+
     public EndpointInfo? Output =>
-        OutputVolume is null ? null : new("{0.0.0.00000000}." + OutputGuid, OutputGuid, "Output");
+        OutputVolume is null ? null : new("{0.0.0.00000000}." + OutputGuidNow, OutputGuidNow, "Output");
 
     public EndpointInfo? Mic =>
         MicVolume is null ? null : new("{0.0.1.00000000}." + MicGuid, MicGuid, "Mic");

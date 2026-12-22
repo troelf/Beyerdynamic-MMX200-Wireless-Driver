@@ -15,12 +15,8 @@ internal sealed class JsonFile<T>(string dir, string name, Action<string>? log)
     /// <summary>
     /// Reads the file. A file with unusable content is moved to "name.bad", replacing an older one.
     /// </summary>
-    /// <param name="content">The content; null if there is none to use.</param>
-    /// <returns>
-    /// False if there is a file whose content could neither be read nor moved aside, so that
-    /// writing the file would destroy it.
-    /// </returns>
-    public bool TryRead(out T? content)
+    /// <param name="content">The content; null unless it is <see cref="LoadResult.Stored"/>.</param>
+    public LoadResult Read(out T? content)
     {
         content = null;
         try
@@ -28,21 +24,21 @@ internal sealed class JsonFile<T>(string dir, string name, Action<string>? log)
             var json = File.ReadAllText(_path);
             content = JsonSerializer.Deserialize<T>(json, Options)
                 ?? throw new JsonException("The file only contains null.");
-            return true;
+            return LoadResult.Stored;
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
-            return true;
+            return LoadResult.Missing;
         }
         catch (Exception e) when (IsIoError(e))
         {
             log?.Invoke($"Cannot read {_path}: {e.Message}");
-            return false;
+            return LoadResult.Unreadable;
         }
         catch (JsonException e)
         {
             log?.Invoke($"Cannot parse {_path}, moving it to {name}.bad: {e.Message}");
-            return TryMoveAside();
+            return TryMoveAside() ? LoadResult.Corrupt : LoadResult.Unreadable;
         }
     }
 

@@ -9,6 +9,7 @@ public sealed class EqualizerViewModelTests : IDisposable
 {
     private const string OutputGuid = "{03974355-2716-4cb8-9290-1a61678792d3}";
     private const string MicGuid = "{82b1f11e-6a46-44bf-b0a9-4649a0b67b07}";
+    private const string OtherGuid = "{5c1a3f0e-7b2d-4e6f-8a90-b1c2d3e4f506}";
 
     private readonly TempDir _dir = new();
     private readonly TempDir _apoDir = new();
@@ -396,11 +397,107 @@ public sealed class EqualizerViewModelTests : IDisposable
         Assert.Equal((OutputGuid, MicGuid), _locator.Asked);
         Assert.Equal(_locator.Status, viewModel.Status);
         AssertApplied(_profiles.Get(EqTarget.Output, "Bass"), _profiles.Get(EqTarget.Mic, "Stimme klar"));
+        _time.Advance(150);
+        Assert.Equal(OutputGuid, Stored().LastOutputEndpointGuid);
+        Assert.Equal(MicGuid, Stored().LastMicEndpointGuid);
+    }
+
+    // Equalizer APO works without the app, so it still has to when the dongle is plugged in again.
+    [Fact]
+    public void Unplugging_and_replugging_leaves_the_file_alone()
+    {
+        var viewModel = CreateWithEndpoints(
+            new AppSettings { OutputEq = new(true, "Bass"), MicEq = new(true, "Stimme klar") });
 
         viewModel.UseEndpoints(null, null);
+        Assert.Equal((null, null), _locator.Asked);
+        viewModel.UseEndpoints(OutputGuid, null);
+        viewModel.UseEndpoints(OutputGuid, MicGuid);
+        Assert.Equal((OutputGuid, MicGuid), _locator.Asked);
+
+        Assert.Equal(0, _applyCount);
+        AssertApplied(_profiles.Get(EqTarget.Output, "Bass"), _profiles.Get(EqTarget.Mic, "Stimme klar"));
+    }
+
+    [Fact]
+    public void Without_endpoints_those_of_the_last_session_are_used()
+    {
+        Store(new AppSettings
+        {
+            OutputEq = new(true, "Bass"),
+            MicEq = new(true, "Stimme klar"),
+            LastOutputEndpointGuid = OutputGuid,
+            LastMicEndpointGuid = MicGuid,
+        });
+
+        Create().UseEndpoints(null, null);
 
         Assert.Equal((null, null), _locator.Asked);
-        AssertApplied();
+        AssertApplied(_profiles.Get(EqTarget.Output, "Bass"), _profiles.Get(EqTarget.Mic, "Stimme klar"));
+    }
+
+    [Fact]
+    public void Change_while_unplugged_is_applied_to_the_last_endpoints()
+    {
+        var viewModel = CreateWithEndpoints(
+            new AppSettings { OutputEq = new(true, "Neutral"), MicEq = new(true, "Stimme klar") });
+        viewModel.UseEndpoints(null, null);
+
+        viewModel.Output.Bands[0].GainDb = 6;
+        _time.Advance(150);
+
+        AssertApplied(new("", 0, [6]), _profiles.Get(EqTarget.Mic, "Stimme klar"));
+    }
+
+    // Windows gives the dongle new endpoints when it is plugged into another port.
+    [Fact]
+    public void New_endpoint_replaces_the_last_one_and_is_persisted()
+    {
+        var viewModel = CreateWithEndpoints(
+            new AppSettings { OutputEq = new(true, "Bass"), MicEq = new(true, "Stimme klar") });
+        viewModel.UseEndpoints(null, null);
+
+        viewModel.UseEndpoints(OtherGuid, MicGuid);
+        _time.Advance(150);
+
+        Assert.Equal(1, _applyCount);
+        AssertApplied(
+            _profiles.Get(EqTarget.Output, "Bass"), _profiles.Get(EqTarget.Mic, "Stimme klar"), OtherGuid);
+        Assert.Equal(OtherGuid, Stored().LastOutputEndpointGuid);
+        Assert.Equal(MicGuid, Stored().LastMicEndpointGuid);
+    }
+
+    [Fact]
+    public void Side_whose_endpoint_has_never_been_there_is_left_out()
+    {
+        Store(new AppSettings { OutputEq = new(true, "Bass"), MicEq = new(true, "Stimme klar") });
+
+        Create().UseEndpoints(OutputGuid, null);
+
+        AssertApplied(output: _profiles.Get(EqTarget.Output, "Bass"));
+    }
+
+    [Fact]
+    public void Endpoint_change_makes_up_for_what_could_not_be_applied_before()
+    {
+        Store(new AppSettings { OutputEq = new(true, "Bass") });
+        var status = _locator.Status;
+        _locator.Status = ApoStatus.NotInstalled;
+        var viewModel = Create();
+        viewModel.UseEndpoints(OutputGuid, MicGuid);
+
+        _locator.Status = status; // installed in the meantime
+        viewModel.UseEndpoints(null, null);
+        AssertApplied(output: _profiles.Get(EqTarget.Output, "Bass"));
+
+        Directory.Delete(_apoDir.Path, recursive: true);
+        viewModel.Output.ProfileName = "Shooter";
+        _time.Advance(150);
+        Assert.NotNull(viewModel.ApplyError);
+
+        Directory.CreateDirectory(_apoDir.Path);
+        viewModel.UseEndpoints(OutputGuid, MicGuid);
+        AssertApplied(output: _profiles.Get(EqTarget.Output, "Shooter"));
     }
 
     // Equalizer APO loads its files again whenever one is written, which may be audible.
@@ -493,11 +590,11 @@ public sealed class EqualizerViewModelTests : IDisposable
     private static double[] Gains(EqSideViewModel side) => [.. side.Bands.Select(band => band.GainDb)];
 
     /// <summary>Checks the file for Equalizer APO. Null stands for a side without effect.</summary>
-    private void AssertApplied(EqProfile? output = null, EqProfile? mic = null)
+    private void AssertApplied(EqProfile? output = null, EqProfile? mic = null, string outputGuid = OutputGuid)
     {
         var none = new EqProfile("", 0, []);
         var expected = EqConfigWriter.Build(
-            new EqSide(OutputGuid, true, output ?? none),
+            new EqSide(outputGuid, true, output ?? none),
             new EqSide(MicGuid, true, mic ?? none));
         Assert.Equal(expected, File.ReadAllText(EqFile));
     }

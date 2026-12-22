@@ -147,7 +147,7 @@ public sealed class ProfileStore(string dir, Action<string>? log = null)
     // or the profiles in it would be lost.
     private Dictionary<EqTarget, List<EqProfile>>? ReadCustom()
     {
-        if (!_file.TryRead(out var stored))
+        if (_file.Read(out var stored) == LoadResult.Unreadable)
             return null;
 
         return new()
