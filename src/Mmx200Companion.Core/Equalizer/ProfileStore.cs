@@ -13,7 +13,7 @@ namespace Mmx200Companion.Core.Equalizer;
 /// <param name="log">Receives a message for every problem with the file.</param>
 public sealed class ProfileStore(string dir, Action<string>? log = null)
 {
-    private const int MaxNameLength = 40;
+    public const int MaxNameLength = 40;
 
     private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
 

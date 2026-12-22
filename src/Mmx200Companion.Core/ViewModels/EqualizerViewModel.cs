@@ -46,11 +46,19 @@ public sealed class EqualizerViewModel : ObservableObject, IDisposable
         Mic = new EqSideViewModel(EqTarget.Mic, profiles, settings);
         Output.Edited += OnEdited;
         Mic.Edited += OnEdited;
+        OutputEditor = new EqEditorViewModel(this, profiles, EqTarget.Output, Output);
+        MicEditor = new EqEditorViewModel(this, profiles, EqTarget.Mic, Mic);
     }
 
     public EqSideViewModel Output { get; }
 
     public EqSideViewModel Mic { get; }
+
+    /// <summary>For managing the profiles of the output.</summary>
+    public EqEditorViewModel OutputEditor { get; }
+
+    /// <summary>The same for the microphone.</summary>
+    public EqEditorViewModel MicEditor { get; }
 
     /// <summary>What is known about Equalizer APO since the last time it was looked for.</summary>
     public ApoStatus Status
@@ -282,6 +290,11 @@ public sealed class EqSideViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Whether the selected profile is a built-in one, which cannot be overwritten, renamed or deleted.
+    /// </summary>
+    public bool IsBuiltIn => _profiles.IsBuiltIn(ProfileName);
+
     public IReadOnlyList<string> ProfileNames
     {
         get => _profileNames;
@@ -350,6 +363,7 @@ public sealed class EqSideViewModel : ObservableObject
         // Reported even if it is the same: a combo box has lost it when the names were replaced.
         _profileName = profile.Name;
         OnPropertyChanged(nameof(ProfileName));
+        OnPropertyChanged(nameof(IsBuiltIn));
     }
 }
 

@@ -10,6 +10,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Pinned to 2.3.0 on purpose: newer versions break the APIs used here. -->
     <PackageReference Include="NAudio" Version="2.3.0" />
   </ItemGroup>
 
