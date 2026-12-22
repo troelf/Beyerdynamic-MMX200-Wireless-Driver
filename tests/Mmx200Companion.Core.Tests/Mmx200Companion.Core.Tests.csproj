@@ -20,4 +20,8 @@
     <ProjectReference Include="..\..\src\Mmx200Companion.Core\Mmx200Companion.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="Fixtures\config-default.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
