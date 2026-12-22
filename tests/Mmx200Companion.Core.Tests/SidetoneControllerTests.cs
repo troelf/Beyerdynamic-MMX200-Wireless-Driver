@@ -1,5 +1,6 @@
 using Mmx200Companion.Core.Audio;
 using Mmx200Companion.Core.Device;
+using Mmx200Companion.Core.Tests.Fakes;
 
 namespace Mmx200Companion.Core.Tests;
 
@@ -177,28 +178,5 @@ public class SidetoneControllerTests
         Assert.True(hasFinished);
         Assert.False(_controller.Enabled);
         Assert.False(_sidetone.Running);
-    }
-
-    private sealed class FakeSidetone : ISidetone
-    {
-        public bool CanStart { get; set; } = true;
-
-        public bool Running { get; private set; }
-
-        public float Level { get; set; }
-
-        public event Action? Stopped;
-
-        public void Start() => Running |= CanStart;
-
-        public void Stop() => Running = false;
-
-        public void Fail()
-        {
-            Running = false;
-            Stopped?.Invoke();
-        }
-
-        public void Dispose() => Stop();
     }
 }

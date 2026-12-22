@@ -6,7 +6,8 @@ namespace Mmx200Companion.Core.Equalizer;
 /// The built-in equalizer profiles and those of the user, which are kept in "profiles.json". Every
 /// target has its own profiles. Names are compared ignoring case and surrounding blanks; the names
 /// of the built-in profiles are taken on all targets. IO errors are logged and not thrown: the
-/// profiles of the user are then missing, or a change is lost.
+/// profiles of the user are then missing, or a change is lost. The messages of all other exceptions
+/// are meant for the user, so they do not name a parameter.
 /// </summary>
 /// <param name="dir">The folder of the file; created on the first save.</param>
 /// <param name="log">Receives a message for every problem with the file.</param>
@@ -70,7 +71,7 @@ public sealed class ProfileStore(string dir, Action<string>? log = null)
         else if (profiles[index].Name == added.Name)
             profiles[index] = added;
         else
-            throw NameTaken(profiles[index].Name, nameof(profile));
+            throw NameTaken(profiles[index].Name);
 
         Write(custom);
     }
@@ -86,7 +87,7 @@ public sealed class ProfileStore(string dir, Action<string>? log = null)
         var name = newName.Trim();
         CheckLength(name);
         if (IsBuiltIn(name))
-            throw NameTaken(name, nameof(newName));
+            throw NameTaken(name);
 
         if (ReadCustom() is not { } custom)
             return;
@@ -94,12 +95,12 @@ public sealed class ProfileStore(string dir, Action<string>? log = null)
         var profiles = custom[target];
         var index = IndexOf(profiles, oldName);
         if (index < 0)
-            throw new ArgumentException($"There is no profile \"{oldName}\".", nameof(oldName));
+            throw new ArgumentException($"There is no profile \"{oldName}\".");
 
         // Another profile of that name; changing the case of the own name is fine.
         var other = IndexOf(profiles, name);
         if (other >= 0 && other != index)
-            throw NameTaken(profiles[other].Name, nameof(newName));
+            throw NameTaken(profiles[other].Name);
 
         profiles[index] = profiles[index] with { Name = name };
         Write(custom);
@@ -140,8 +141,7 @@ public sealed class ProfileStore(string dir, Action<string>? log = null)
             throw new InvalidOperationException($"\"{name.Trim()}\" is a built-in profile and cannot be changed.");
     }
 
-    private static ArgumentException NameTaken(string name, string parameter) =>
-        new($"There already is a profile \"{name}\".", parameter);
+    private static ArgumentException NameTaken(string name) => new($"There already is a profile \"{name}\".");
 
     // Read anew for every call. Null if the file cannot be read: it must not be overwritten then,
     // or the profiles in it would be lost.

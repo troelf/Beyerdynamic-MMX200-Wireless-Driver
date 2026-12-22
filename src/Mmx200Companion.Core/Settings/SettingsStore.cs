@@ -36,7 +36,8 @@ public sealed class SettingsStore(string dir, Action<string>? log = null)
         _file.Write(Corrected(s));
     }
 
-    private static AppSettings Corrected(AppSettings s) => s with
+    /// <summary>The settings as they would be saved: with all values within their ranges.</summary>
+    internal static AppSettings Corrected(AppSettings s) => s with
     {
         VolumeGuardPercent = Math.Clamp(s.VolumeGuardPercent, 5, 100),
         SidetoneLevel = double.IsFinite(s.SidetoneLevel)

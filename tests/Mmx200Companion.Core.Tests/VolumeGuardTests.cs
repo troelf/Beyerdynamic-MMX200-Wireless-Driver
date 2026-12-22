@@ -1,5 +1,6 @@
 using Mmx200Companion.Core.Audio;
 using Mmx200Companion.Core.Settings;
+using Mmx200Companion.Core.Tests.Fakes;
 
 namespace Mmx200Companion.Core.Tests;
 
@@ -66,26 +67,5 @@ public class VolumeGuardTests
     public void Null_output_is_tolerated()
     {
         Assert.False(VolumeGuard.Apply(null, LimitOf50));
-    }
-
-    private sealed class FakeVolume(float level) : IVolumeControl
-    {
-        private float _level = level;
-
-        public bool WasSet { get; private set; }
-
-        public float Level
-        {
-            get => _level;
-            set
-            {
-                _level = value;
-                WasSet = true;
-            }
-        }
-
-        public bool Muted { get; set; }
-
-        public event Action? Changed { add { } remove { } }
     }
 }

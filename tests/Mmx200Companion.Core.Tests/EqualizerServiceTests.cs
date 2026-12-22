@@ -1,5 +1,6 @@
 using System.Text;
 using Mmx200Companion.Core.Equalizer;
+using Mmx200Companion.Core.Tests.Fakes;
 
 namespace Mmx200Companion.Core.Tests;
 
@@ -393,17 +394,4 @@ public sealed class EqualizerServiceTests : IDisposable
     // The names of everything in the folder, including temporary files left behind.
     private string[] Files() =>
         [.. Directory.GetFileSystemEntries(_dir.Path).Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal)];
-
-    private sealed class FakeLocator : IApoLocator
-    {
-        public ApoStatus Status { get; set; } = ApoStatus.NotInstalled;
-
-        public (string?, string?) Asked { get; private set; }
-
-        public ApoStatus Detect(string? outputGuid, string? micGuid)
-        {
-            Asked = (outputGuid, micGuid);
-            return Status;
-        }
-    }
 }
