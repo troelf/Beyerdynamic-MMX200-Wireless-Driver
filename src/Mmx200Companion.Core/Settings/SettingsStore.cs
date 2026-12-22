@@ -13,14 +13,28 @@ public sealed class SettingsStore(string dir, Action<string>? log = null)
 
     private readonly JsonFile<AppSettings> _file = new(dir, "settings.json", log);
 
+    // There is a file whose content is not in the settings that Load() returned.
+    private bool _isFileUnread;
+
     /// <summary>The stored settings; the defaults if there are none or they cannot be read.</summary>
     public AppSettings Load()
     {
-        _file.TryRead(out var settings);
+        _isFileUnread = !_file.TryRead(out var settings);
         return Corrected(settings ?? Defaults);
     }
 
-    public void Save(AppSettings s) => _file.Write(Corrected(s));
+    /// <summary>
+    /// Replaces the stored settings. If they could not be read before, the file is copied to
+    /// "settings.json.bad" first; nothing is saved as long as that fails.
+    /// </summary>
+    public void Save(AppSettings s)
+    {
+        if (_isFileUnread && !_file.TryCopyAside())
+            return;
+
+        _isFileUnread = false;
+        _file.Write(Corrected(s));
+    }
 
     private static AppSettings Corrected(AppSettings s) => s with
     {

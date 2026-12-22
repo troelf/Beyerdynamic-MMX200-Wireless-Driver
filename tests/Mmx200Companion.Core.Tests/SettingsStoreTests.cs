@@ -208,6 +208,82 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void First_save_after_an_unreadable_file_keeps_a_copy_of_it()
+    {
+        const string original = """{ "VolumeGuardPercent": 30 }""";
+        _dir.Write(FileName, original);
+        _dir.Write(FileName + ".bad", "older");
+        var store = StoreThatCouldNotRead();
+        _log.Clear();
+
+        store.Save(new AppSettings { VolumeGuardPercent = 40 });
+        store.Save(new AppSettings { VolumeGuardPercent = 45 });
+
+        Assert.Equal(original, File.ReadAllText(_dir.File(FileName + ".bad")));
+        Assert.Equal(45, Store().Load().VolumeGuardPercent);
+        Assert.Contains(".bad", Assert.Single(_log));
+    }
+
+    [Fact]
+    public void Unreadable_file_is_not_replaced_until_it_can_be_copied()
+    {
+        const string original = """{ "VolumeGuardPercent": 30 }""";
+        _dir.Write(FileName, original);
+        var store = StoreThatCouldNotRead();
+
+        // A folder with the name of the copy: only copying fails, saving would work.
+        Directory.CreateDirectory(_dir.File(FileName + ".bad"));
+        store.Save(new AppSettings { VolumeGuardPercent = 40 });
+
+        Assert.Equal(original, File.ReadAllText(_dir.File(FileName)));
+
+        Directory.Delete(_dir.File(FileName + ".bad"));
+        store.Save(new AppSettings { VolumeGuardPercent = 40 });
+
+        Assert.Equal(original, File.ReadAllText(_dir.File(FileName + ".bad")));
+        Assert.Equal(40, Store().Load().VolumeGuardPercent);
+    }
+
+    [Fact]
+    public void Corrupt_file_that_could_not_be_moved_is_kept_by_the_first_save()
+    {
+        _dir.Write(FileName, "{ \"Start");
+        var store = Store();
+        using (File.Open(_dir.File(FileName), FileMode.Open, FileAccess.Read, FileShare.Read))
+            store.Load();
+
+        store.Save(new AppSettings { VolumeGuardPercent = 40 });
+
+        Assert.Equal("{ \"Start", File.ReadAllText(_dir.File(FileName + ".bad")));
+        Assert.Equal(40, Store().Load().VolumeGuardPercent);
+    }
+
+    [Fact]
+    public void No_copy_is_kept_once_the_file_has_been_read()
+    {
+        _dir.Write(FileName, """{ "VolumeGuardPercent": 30 }""");
+        var store = StoreThatCouldNotRead();
+
+        store.Save(store.Load() with { TrustLinkReport = true });
+
+        Assert.Equal(new AppSettings { VolumeGuardPercent = 30, TrustLinkReport = true }, Store().Load());
+        Assert.False(File.Exists(_dir.File(FileName + ".bad")));
+    }
+
+    [Fact]
+    public void Unreadable_file_that_is_gone_by_now_does_not_prevent_saving()
+    {
+        _dir.Write(FileName, "{}");
+        var store = StoreThatCouldNotRead();
+        File.Delete(_dir.File(FileName));
+
+        store.Save(new AppSettings { VolumeGuardPercent = 40 });
+
+        Assert.Equal(40, Store().Load().VolumeGuardPercent);
+        Assert.False(File.Exists(_dir.File(FileName + ".bad")));
+    }
+
+    [Fact]
     public void Failed_save_is_reported_and_does_not_throw()
     {
         // A file where the directory should be: nothing can be created in it.
@@ -227,4 +303,14 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     private SettingsStore Store() => new(_dir.Path, _log.Add);
+
+    // As when another program, such as a virus scanner or a backup, just has the file open.
+    private SettingsStore StoreThatCouldNotRead()
+    {
+        var store = Store();
+        using (File.Open(_dir.File(FileName), FileMode.Open, FileAccess.Read, FileShare.None))
+            store.Load();
+
+        return store;
+    }
 }

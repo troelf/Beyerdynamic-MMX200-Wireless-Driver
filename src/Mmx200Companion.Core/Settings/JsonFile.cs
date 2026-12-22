@@ -64,6 +64,27 @@ internal sealed class JsonFile<T>(string dir, string name, Action<string>? log)
         }
     }
 
+    /// <summary>Copies the file to "name.bad", replacing an older one.</summary>
+    /// <returns>False if there is a file that could not be copied.</returns>
+    public bool TryCopyAside()
+    {
+        try
+        {
+            File.Copy(_path, _path + ".bad", overwrite: true);
+            log?.Invoke($"{_path} could not be read and will be replaced, a copy is in {name}.bad");
+            return true;
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return true;
+        }
+        catch (Exception e) when (IsIoError(e))
+        {
+            log?.Invoke($"Cannot copy {_path} to {name}.bad: {e.Message}");
+            return false;
+        }
+    }
+
     private bool TryMoveAside()
     {
         try
