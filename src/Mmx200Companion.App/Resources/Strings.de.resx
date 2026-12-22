@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppName" xml:space="preserve">
+    <value>MMX 200 Companion (inoffiziell)</value>
+  </data>
+  <data name="HeadsetName" xml:space="preserve">
+    <value>MMX 200 wireless</value>
+  </data>
+  <data name="StateConnected" xml:space="preserve">
+    <value>verbunden</value>
+  </data>
+  <data name="StateDisconnected" xml:space="preserve">
+    <value>getrennt</value>
+  </data>
+  <data name="StateUnknown" xml:space="preserve">
+    <value>Status unbekannt</value>
+  </data>
+  <data name="StateDongleMissing" xml:space="preserve">
+    <value>Dongle fehlt</value>
+  </data>
+  <data name="TrayTip" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="Mute" xml:space="preserve">
+    <value>Stumm</value>
+  </data>
+  <data name="Exit" xml:space="preserve">
+    <value>Beenden</value>
+  </data>
+  <data name="Output" xml:space="preserve">
+    <value>Ausgabe</value>
+  </data>
+  <data name="Mic" xml:space="preserve">
+    <value>Mikrofon</value>
+  </data>
+  <data name="Sidetone" xml:space="preserve">
+    <value>Mithören</value>
+  </data>
+  <data name="On" xml:space="preserve">
+    <value>An</value>
+  </data>
+  <data name="Off" xml:space="preserve">
+    <value>Aus</value>
+  </data>
+  <data name="OutputVolume" xml:space="preserve">
+    <value>Lautstärke der Ausgabe</value>
+  </data>
+  <data name="MicVolume" xml:space="preserve">
+    <value>Lautstärke des Mikrofons</value>
+  </data>
+  <data name="SidetoneLevel" xml:space="preserve">
+    <value>Lautstärke des Mithörens</value>
+  </data>
+  <data name="MuteOutput" xml:space="preserve">
+    <value>Ausgabe stummschalten</value>
+  </data>
+  <data name="MuteMic" xml:space="preserve">
+    <value>Mikrofon stummschalten</value>
+  </data>
+  <data name="SidetoneNotice" xml:space="preserve">
+    <value>Die eigene Stimme kommt etwas verzögert an, weil Funkstrecke und Windows Zeit brauchen. Das ist normal.</value>
+  </data>
+  <data name="NoDongle" xml:space="preserve">
+    <value>Der Dongle ist nicht eingesteckt.</value>
+  </data>
+  <data name="NoAudio" xml:space="preserve">
+    <value>Windows zeigt die Audiogeräte des Dongles nicht an.</value>
+  </data>
+  <data name="EqOutput" xml:space="preserve">
+    <value>EQ Ausgabe</value>
+  </data>
+  <data name="EqMic" xml:space="preserve">
+    <value>EQ Mikrofon</value>
+  </data>
+  <data name="EqNoHeadsetShort" xml:space="preserve">
+    <value>Equalizer: Headset nicht angeschlossen</value>
+  </data>
+  <data name="EqNoHeadset" xml:space="preserve">
+    <value>Headset nicht angeschlossen</value>
+  </data>
+  <data name="EqNoHeadsetHint" xml:space="preserve">
+    <value>Der Equalizer lässt sich einstellen, sobald Windows die Audiogeräte des Dongles anzeigt.</value>
+  </data>
+  <data name="EqNotSetUp" xml:space="preserve">
+    <value>nicht eingerichtet</value>
+  </data>
+  <data name="EqSetUp" xml:space="preserve">
+    <value>Einrichten…</value>
+  </data>
+  <data name="OpenEqualizer" xml:space="preserve">
+    <value>Equalizer…</value>
+  </data>
+  <data name="OpenDiagnostics" xml:space="preserve">
+    <value>Diagnose…</value>
+  </data>
+  <data name="OpenSettings" xml:space="preserve">
+    <value>Einstellungen…</value>
+  </data>
+  <data name="SetupTitle" xml:space="preserve">
+    <value>Equalizer einrichten</value>
+  </data>
+  <data name="SetupNoApo" xml:space="preserve">
+    <value>Der Equalizer braucht das kostenlose Programm Equalizer APO.</value>
+  </data>
+  <data name="SetupNotEnabled" xml:space="preserve">
+    <value>Equalizer APO ist für das Headset noch nicht eingeschaltet.</value>
+  </data>
+  <data name="SetupNotEnabledOutput" xml:space="preserve">
+    <value>Equalizer APO ist für die Ausgabe des Headsets noch nicht eingeschaltet.</value>
+  </data>
+  <data name="SetupNotEnabledMic" xml:space="preserve">
+    <value>Equalizer APO ist für das Mikrofon des Headsets noch nicht eingeschaltet.</value>
+  </data>
+  <data name="SetupStep1" xml:space="preserve">
+    <value>Equalizer APO installieren. Das braucht Administratorrechte und schaltet den geschützten Audiomodus von Windows ab.</value>
+  </data>
+  <data name="SetupStep2" xml:space="preserve">
+    <value>Den Configurator öffnen (neuere Versionen: Device Selector) und „beyerdynamic LL Adapter“ bei Wiedergabe und bei Aufnahme ankreuzen.</value>
+  </data>
+  <data name="SetupStep3" xml:space="preserve">
+    <value>Windows neu starten, falls dazu aufgefordert wird.</value>
+  </data>
+  <data name="CheckAgain" xml:space="preserve">
+    <value>Erneut prüfen</value>
+  </data>
+  <data name="CheckedAt" xml:space="preserve">
+    <value>Geprüft um {0:T}: noch nicht eingerichtet.</value>
+  </data>
+  <data name="EqError" xml:space="preserve">
+    <value>Der Equalizer konnte nicht übernommen werden: {0}</value>
+  </data>
+  <data name="ProfileError" xml:space="preserve">
+    <value>Das Profil konnte nicht geändert werden: {0}</value>
+  </data>
+  <data name="EqualizerTitle" xml:space="preserve">
+    <value>Equalizer – MMX 200 Companion (inoffiziell)</value>
+  </data>
+  <data name="Equalizer" xml:space="preserve">
+    <value>Equalizer</value>
+  </data>
+  <data name="Preamp" xml:space="preserve">
+    <value>Vorverstärkung</value>
+  </data>
+  <data name="Profile" xml:space="preserve">
+    <value>Profil</value>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>Speichern</value>
+  </data>
+  <data name="SaveAs" xml:space="preserve">
+    <value>Speichern unter…</value>
+  </data>
+  <data name="Rename" xml:space="preserve">
+    <value>Umbenennen…</value>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>Löschen</value>
+  </data>
+  <data name="Reset" xml:space="preserve">
+    <value>Zurücksetzen</value>
+  </data>
+  <data name="NewProfileName" xml:space="preserve">
+    <value>Name des neuen Profils</value>
+  </data>
+  <data name="RenameProfileName" xml:space="preserve">
+    <value>Neuer Name des Profils</value>
+  </data>
+  <data name="NameTaken" xml:space="preserve">
+    <value>Ein Profil mit diesem Namen gibt es schon.</value>
+  </data>
+  <data name="Ok" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Abbrechen</value>
+  </data>
+  <data name="EqStaysHint" xml:space="preserve">
+    <value>Änderungen wirken sofort. Der Equalizer bleibt auch bei beendeter App aktiv.</value>
+  </data>
+  <data name="DiagnosticsTitle" xml:space="preserve">
+    <value>Diagnose – MMX 200 Companion (inoffiziell)</value>
+  </data>
+  <data name="DiagnosticsIntro" xml:space="preserve">
+    <value>Dieses Fenster hört nur zu und sendet nichts an das Headset.</value>
+  </data>
+  <data name="Time" xml:space="preserve">
+    <value>Zeit</value>
+  </data>
+  <data name="Channel" xml:space="preserve">
+    <value>Kanal</value>
+  </data>
+  <data name="Count" xml:space="preserve">
+    <value>Anzahl</value>
+  </data>
+  <data name="Bytes" xml:space="preserve">
+    <value>Bytes (hex)</value>
+  </data>
+  <data name="Reports" xml:space="preserve">
+    <value>Berichte des Headsets</value>
+  </data>
+  <data name="NoReports" xml:space="preserve">
+    <value>Noch keine Berichte</value>
+  </data>
+  <data name="Note" xml:space="preserve">
+    <value>Notiz</value>
+  </data>
+  <data name="NoteLine" xml:space="preserve">
+    <value>Notiz: {0}</value>
+  </data>
+  <data name="AddNote" xml:space="preserve">
+    <value>Notiz setzen</value>
+  </data>
+  <data name="Clear" xml:space="preserve">
+    <value>Leeren</value>
+  </data>
+  <data name="TextFiles" xml:space="preserve">
+    <value>Textdateien</value>
+  </data>
+  <data name="Saved" xml:space="preserve">
+    <value>Gespeichert: {0}</value>
+  </data>
+  <data name="SaveFailed" xml:space="preserve">
+    <value>Konnte nicht gespeichert werden: {0}</value>
+  </data>
+  <data name="SettingsTitle" xml:space="preserve">
+    <value>Einstellungen – MMX 200 Companion (inoffiziell)</value>
+  </data>
+  <data name="StartWithWindows" xml:space="preserve">
+    <value>Mit Windows starten</value>
+  </data>
+  <data name="VolumeGuard" xml:space="preserve">
+    <value>Lautstärke-Schutz</value>
+  </data>
+  <data name="VolumeGuardHint" xml:space="preserve">
+    <value>Senkt die Ausgabe nach dem Verbinden des Headsets auf höchstens diesen Wert.</value>
+  </data>
+  <data name="VolumeGuardPercent" xml:space="preserve">
+    <value>Höchste Lautstärke</value>
+  </data>
+  <data name="TrustLinkReport" xml:space="preserve">
+    <value>Anzeigen, ob das Headset verbunden ist</value>
+  </data>
+  <data name="TrustLinkReportHint" xml:space="preserve">
+    <value>Verlässt sich auf einen Statusbericht des Dongles. Erst einschalten, wenn die Diagnose ihn bestätigt hat.</value>
+  </data>
+  <data name="About" xml:space="preserve">
+    <value>Info</value>
+  </data>
+  <data name="Version" xml:space="preserve">
+    <value>Version {0}</value>
+  </data>
+  <data name="Unofficial" xml:space="preserve">
+    <value>Inoffizielle Software. Nicht von beyerdynamic.</value>
+  </data>
+  <data name="SettingsFolder" xml:space="preserve">
+    <value>Einstellungen und Profile</value>
+  </data>
+  <data name="LogFolder" xml:space="preserve">
+    <value>Protokolle</value>
+  </data>
+  <data name="OpenFolder" xml:space="preserve">
+    <value>Ordner öffnen</value>
+  </data>
+</root>

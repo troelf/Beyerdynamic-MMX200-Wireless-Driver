@@ -1,0 +1,21 @@
+<ContextMenu x:Class="Mmx200Companion.App.TrayMenu"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:p="clr-namespace:Mmx200Companion.App.Resources"
+             Style="{DynamicResource {x:Type ContextMenu}}">
+    <MenuItem Header="{x:Static p:Strings.Mute}"
+              IsCheckable="True"
+              IsChecked="{Binding OutputMuted}"
+              IsEnabled="{Binding AudioAvailable}" />
+    <MenuItem Header="{x:Static p:Strings.EqOutput}"
+              IsCheckable="True"
+              IsChecked="{Binding OutputEqEnabled}"
+              IsEnabled="{Binding OutputEqAvailable}" />
+    <MenuItem Header="{x:Static p:Strings.EqMic}"
+              IsCheckable="True"
+              IsChecked="{Binding MicEqEnabled}"
+              IsEnabled="{Binding MicEqAvailable}" />
+    <Separator />
+    <MenuItem Header="{x:Static p:Strings.OpenSettings}" Click="OnSettingsClick" />
+    <MenuItem Header="{x:Static p:Strings.Exit}" Click="OnExitClick" />
+</ContextMenu>

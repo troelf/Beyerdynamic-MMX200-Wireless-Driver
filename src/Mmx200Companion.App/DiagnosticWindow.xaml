@@ -1,0 +1,125 @@
+<Window x:Class="Mmx200Companion.App.DiagnosticWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Mmx200Companion.App"
+        xmlns:p="clr-namespace:Mmx200Companion.App.Resources"
+        Title="{x:Static p:Strings.DiagnosticsTitle}"
+        Icon="{x:Static local:HeadphoneIcon.ForWindows}"
+        Width="880" Height="600"
+        MinWidth="560" MinHeight="360"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="{StaticResource TextFont}"
+        FontSize="14"
+        UseLayoutRounding="True">
+    <Window.Resources>
+        <GridLength x:Key="TimeWidth">104</GridLength>
+        <GridLength x:Key="ChannelWidth">64</GridLength>
+        <GridLength x:Key="CountWidth">64</GridLength>
+
+        <Style x:Key="Code" TargetType="TextBlock" BasedOn="{StaticResource Text}">
+            <Setter Property="FontFamily" Value="{StaticResource CodeFont}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="24,16,24,24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Style="{StaticResource Caption}" Text="{x:Static p:Strings.DiagnosticsIntro}" />
+
+        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,12" Padding="8">
+            <DockPanel>
+                <!-- As far to the right as the columns of the list -->
+                <Grid DockPanel.Dock="Top" Margin="8,4,8,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="{StaticResource TimeWidth}" />
+                        <ColumnDefinition Width="{StaticResource ChannelWidth}" />
+                        <ColumnDefinition Width="{StaticResource CountWidth}" />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource Caption}" Text="{x:Static p:Strings.Time}" />
+                    <TextBlock Grid.Column="1" Style="{StaticResource Caption}" Text="{x:Static p:Strings.Channel}" />
+                    <TextBlock Grid.Column="2" Style="{StaticResource Caption}" Text="{x:Static p:Strings.Count}" />
+                    <TextBlock Grid.Column="3" Style="{StaticResource Caption}" Text="{x:Static p:Strings.Bytes}" />
+                </Grid>
+                <Border DockPanel.Dock="Top" Style="{StaticResource Line}" Margin="0,0,0,4" />
+
+                <Grid>
+                    <TextBlock Style="{StaticResource Caption}"
+                               HorizontalAlignment="Center"
+                               Text="{x:Static p:Strings.NoReports}"
+                               Visibility="{Binding Entries.Count, Converter={StaticResource VisibleIfNot}}" />
+                    <ListBox x:Name="Reports"
+                             ItemsSource="{Binding Entries}"
+                             ItemContainerStyle="{StaticResource ReportItem}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.ScrollChanged="OnReportsScrolled"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             AutomationProperties.Name="{x:Static p:Strings.Reports}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="{StaticResource TimeWidth}" />
+                                        <ColumnDefinition Width="{StaticResource ChannelWidth}" />
+                                        <ColumnDefinition Width="{StaticResource CountWidth}" />
+                                        <ColumnDefinition />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource Code}" Text="{Binding Time, StringFormat=HH:mm:ss.fff}" />
+                                    <TextBlock Grid.Column="1" Style="{StaticResource Code}" Text="{Binding Channel, Converter={StaticResource Channel}}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Count}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Code}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Channel}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Grid.Column="3" Style="{StaticResource Code}" TextWrapping="Wrap" Text="{Binding Data, Converter={StaticResource Bytes}}" />
+
+                                    <!-- A note takes the place of all but the time. -->
+                                    <TextBlock Grid.Column="1" Grid.ColumnSpan="3"
+                                               Style="{StaticResource Code}"
+                                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                               TextWrapping="Wrap"
+                                               Text="{Binding Note, StringFormat={x:Static p:Strings.NoteLine}}"
+                                               Visibility="{Binding Note, Converter={StaticResource VisibleIf}}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </DockPanel>
+        </Border>
+
+        <DockPanel Grid.Row="2">
+            <TextBlock x:Name="NoteLabel" Style="{StaticResource Text}" Text="{x:Static p:Strings.Note}" />
+            <Button DockPanel.Dock="Right" Content="{x:Static p:Strings.Clear}" Command="{Binding ClearCommand}" />
+            <Button DockPanel.Dock="Right" Margin="0,0,8,0" Content="{x:Static p:Strings.SaveAs}" Click="OnSaveClick" />
+            <Button DockPanel.Dock="Right" Margin="0,0,24,0" Content="{x:Static p:Strings.AddNote}" Command="{Binding AddNoteCommand}" />
+            <TextBox Margin="12,0,8,0"
+                     Text="{Binding NoteText, UpdateSourceTrigger=PropertyChanged}"
+                     AutomationProperties.LabeledBy="{Binding ElementName=NoteLabel}">
+                <TextBox.InputBindings>
+                    <KeyBinding Key="Return" Command="{Binding AddNoteCommand}" />
+                </TextBox.InputBindings>
+            </TextBox>
+        </DockPanel>
+
+        <!-- What came of saving -->
+        <TextBlock x:Name="SaveResult" Grid.Row="3" Style="{StaticResource Caption}" Margin="0,12,0,0" Visibility="Collapsed" />
+    </Grid>
+</Window>

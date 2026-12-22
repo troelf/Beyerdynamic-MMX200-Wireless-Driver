@@ -1,10 +1,15 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <UseWPF>true</UseWPF>
+    <AssemblyName>Mmx200Companion</AssemblyName>
+    <RootNamespace>Mmx200Companion.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <NeutralLanguage>en</NeutralLanguage>
+    <Version>1.0.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,5 +20,31 @@
   <ItemGroup>
     <PackageReference Include="H.NotifyIcon.Wpf" Version="2.4.1" />
   </ItemGroup>
+
+  <!-- Has the build turn Strings.resx into the class Strings, so that a missing text is an error. The
+       XAML files use that class, so it is generated before they are compiled, and it is listed here
+       because WPF compiles them against a temporary project that only knows the files listed. -->
+  <PropertyGroup>
+    <StringsClassFile>$(ArtifactsPath)\obj\App\Strings.g.cs</StringsClassFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Update="Resources\Strings.resx">
+      <StronglyTypedLanguage>CSharp</StronglyTypedLanguage>
+      <StronglyTypedNamespace>Mmx200Companion.App.Resources</StronglyTypedNamespace>
+      <StronglyTypedClassName>Strings</StronglyTypedClassName>
+      <StronglyTypedFileName>$(StringsClassFile)</StronglyTypedFileName>
+      <PublicClass>true</PublicClass>
+    </EmbeddedResource>
+    <Compile Include="$(StringsClassFile)" Visible="false" />
+  </ItemGroup>
+
+  <Target Name="GenerateStrings" BeforeTargets="MarkupCompilePass1" DependsOnTargets="PrepareResourceNames;ResGen">
+    <!-- ResGen has listed the class a second time. -->
+    <ItemGroup>
+      <Compile Remove="$(StringsClassFile)" />
+      <Compile Include="$(StringsClassFile)" />
+    </ItemGroup>
+  </Target>
 
 </Project>

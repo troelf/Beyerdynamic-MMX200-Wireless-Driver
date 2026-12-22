@@ -1,0 +1,70 @@
+<!-- How to set up Equalizer APO. The data context is the main view model. -->
+<UserControl x:Class="Mmx200Companion.App.EqSetupView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:p="clr-namespace:Mmx200Companion.App.Resources"
+             x:Name="Root"
+             Focusable="False">
+    <UserControl.Resources>
+        <Style x:Key="StepNumber" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+        <Style x:Key="StepText" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <TextBlock Style="{StaticResource Heading}" FontSize="14" Text="{x:Static p:Strings.SetupTitle}" />
+        <TextBlock Margin="0,4,0,12">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                    <Setter Property="Text" Value="{Binding NotEnabledText, ElementName=Root}" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ApoInstalled}" Value="False">
+                            <Setter Property="Text" Value="{x:Static p:Strings.SetupNoApo}" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="20" />
+                <ColumnDefinition />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Style="{StaticResource StepNumber}" Text="1." />
+            <TextBlock Grid.Row="1" Style="{StaticResource StepNumber}" Text="2." />
+            <TextBlock Grid.Row="2" Style="{StaticResource StepNumber}" Text="3." />
+
+            <TextBlock Grid.Column="1" Text="{x:Static p:Strings.SetupStep1}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource StepText}">
+                        <Style.Triggers>
+                            <!-- Already done -->
+                            <DataTrigger Binding="{Binding ApoInstalled}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                                <Setter Property="TextDecorations" Value="Strikethrough" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource StepText}" Text="{x:Static p:Strings.SetupStep2}" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource StepText}" Text="{x:Static p:Strings.SetupStep3}" />
+        </Grid>
+
+        <DockPanel Margin="0,4,0,0">
+            <Button Content="{x:Static p:Strings.CheckAgain}" Click="OnCheckClick" />
+            <TextBlock x:Name="Result" Style="{StaticResource Caption}" Margin="12,0,0,0" />
+        </DockPanel>
+    </StackPanel>
+</UserControl>
