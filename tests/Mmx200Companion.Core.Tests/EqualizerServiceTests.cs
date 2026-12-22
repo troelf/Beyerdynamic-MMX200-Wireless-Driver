@@ -126,15 +126,28 @@ public sealed class EqualizerServiceTests : IDisposable
     [InlineData(true)]
     public void Foreign_bytes_are_preserved(bool withBom)
     {
-        byte[] bom = withBom ? [0xEF, 0xBB, 0xBF] : [];
+        byte[] bomLine = withBom ? [0xEF, 0xBB, 0xBF, .. "# Kopfhörer – ü\r\n"u8] : [];
         byte[] rest = [.. "# Kopfhörer – ü\r\nDevice: "u8, 0xFC, 0x85, 0xA0, 0x81, 0x00, 0xFF, 0x0D, 0x0A, 0x0A, 0xE2];
-        WriteConfig([.. bom, .. rest]);
+        WriteConfig([.. bomLine, .. rest]);
 
         Service().Apply(Output, Mic);
 
         Assert.Equal(
-            [.. bom, .. Encoding.ASCII.GetBytes(Include + "\r\n"), .. rest],
+            [.. bomLine, .. Encoding.ASCII.GetBytes(Include + "\r\n"), .. rest],
             File.ReadAllBytes(_dir.File(ConfigFile)));
+    }
+
+    [Fact]
+    public void Factory_config_with_bom_is_disabled_and_gets_the_include()
+    {
+        byte[] bom = [0xEF, 0xBB, 0xBF];
+        WriteConfig([.. bom, .. Fixture]);
+
+        Service().Apply(Output, Mic);
+
+        var lines = Encoding.ASCII.GetString(Fixture).Split("\r\n");
+        var expected = $"# {lines[0]}\r\n{Include}\r\n# {lines[1]}\r\n# {lines[2]}";
+        Assert.Equal([.. bom, .. Encoding.ASCII.GetBytes(expected)], File.ReadAllBytes(_dir.File(ConfigFile)));
     }
 
     [Fact]

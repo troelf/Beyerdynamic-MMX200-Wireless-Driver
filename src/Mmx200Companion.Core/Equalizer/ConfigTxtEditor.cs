@@ -1,16 +1,28 @@
 namespace Mmx200Companion.Core.Equalizer;
 
 /// <summary>
-/// Edits the text of the "config.txt" of Equalizer APO. Lines end with LF or CRLF; a leading byte
-/// order mark is not part of the first line. Active lines are those that are neither blank nor
-/// commented out with "#".
+/// Edits the text of the "config.txt" of Equalizer APO. Lines end with LF or CRLF. Active lines are
+/// those that are neither blank nor commented out with "#".
 /// </summary>
+/// <remarks>
+/// Line numbers in the comments refer to the source of Equalizer APO named in
+/// <see cref="ApoRegistration"/>.
+/// </remarks>
 public static class ConfigTxtEditor
 {
     /// <summary>The line that makes Equalizer APO read the file of this app.</summary>
     public const string IncludeLine = "Include: mmx200-companion.txt";
 
+    private const string IncludeCommand = "Include";
+    private const string IncludedFile = "mmx200-companion.txt";
+
     private const string ByteOrderMark = "\uFEFF";
+
+    // Takes the byte order mark, see EnsureIncludeFirst.
+    private const string CommentLine = "# MMX 200 Companion";
+
+    // What the C function iswspace accepts, as far as it is ASCII and can be within a line.
+    private const string Blanks = " \t\v\f\r";
 
     // The active lines of the file that the setup of Equalizer APO installs. A copy of it is in the
     // tests: Fixtures/config-default.txt.
@@ -27,22 +39,38 @@ public static class ConfigTxtEditor
     /// otherwise it becomes the first line. Everything else is preserved, including the byte order
     /// mark, the line endings and a missing line ending at the end.
     /// </summary>
+    /// <remarks>
+    /// Equalizer APO takes a byte order mark for a part of the first line and therefore does not
+    /// recognize the command in it (FilterEngine.cpp, lines 311-329). So the line with the mark has
+    /// to be a comment or empty. If it is not, a comment is inserted that takes over the mark. The
+    /// include then follows as the second line.
+    /// </remarks>
     public static string EnsureIncludeFirst(string content)
     {
         var (mark, lines) = Split(content);
+        var lineEnding = PrevailingLineEnding(lines);
+        var lacksFinalLineEnding = lines.Count > 0 && !lines[^1].EndsWith('\n');
+
+        if (mark.Length > 0)
+        {
+            if (lines.Count == 0)
+                lines.Add(lineEnding);
+            else if (!IsBlankOrComment(lines[0]))
+                lines.Insert(0, CommentLine + lineEnding);
+            else if (!lines[0].EndsWith('\n'))
+                lines[0] += lineEnding;
+        }
+
         var firstActive = lines.FindIndex(IsActive);
         var isInPlace = firstActive >= 0 && IsInclude(lines[firstActive]);
 
-        var kept = lines.Where((line, i) => !IsInclude(line) || (isInPlace && i == firstActive));
+        var kept = lines.Where((line, i) => !IsInclude(line) || (isInPlace && i == firstActive)).ToList();
+        if (!isInPlace)
+            kept.Insert(mark.Length > 0 ? 1 : 0, IncludeLine + lineEnding);
+
+        // The last line may be another one now, which has a line ending.
         var text = string.Concat(kept);
-
-        // If the last line was removed, the one before it still has its line ending.
-        if (lines.Count > 0 && !lines[^1].EndsWith('\n'))
-            text = WithoutFinalLineEnding(text);
-
-        return isInPlace
-            ? mark + text
-            : mark + IncludeLine + PrevailingLineEnding(lines) + text;
+        return mark + (lacksFinalLineEnding ? WithoutFinalLineEnding(text) : text);
     }
 
     /// <summary>
@@ -65,14 +93,32 @@ public static class ConfigTxtEditor
         return mark + string.Concat(lines.Select(line => FactoryLines.Contains(line.Trim()) ? "# " + line : line));
     }
 
-    private static bool IsActive(string line)
+    private static bool IsBlankOrComment(string line)
     {
         var text = line.AsSpan().Trim();
-        return !text.IsEmpty && text[0] != '#';
+        return text.IsEmpty || text[0] == '#';
     }
 
-    private static bool IsInclude(string line) =>
-        line.AsSpan().Trim().Equals(IncludeLine, StringComparison.OrdinalIgnoreCase);
+    // Our include with the command in another case has no effect, so it does not count either.
+    private static bool IsActive(string line) =>
+        !IsBlankOrComment(line)
+        && (IsInclude(line) || !IsInclude(line, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Whether Equalizer APO includes our file because of this line. It takes what is before the first
+    /// colon as the command, without the blanks around it (FilterEngine.cpp, lines 315-329), and
+    /// compares it case-sensitively (IncludeFilterFactory.cpp, line 53). It removes the blanks before
+    /// the file name (lines 56-57); Windows ignores spaces after it, but no other blanks, and the case.
+    /// </summary>
+    private static bool IsInclude(string line, StringComparison commandComparison = StringComparison.Ordinal)
+    {
+        var text = WithoutFinalLineEnding(line).AsSpan();
+        var colon = text.IndexOf(':');
+        return colon >= 0
+            && text[..colon].Trim(Blanks).Equals(IncludeCommand, commandComparison)
+            && text[(colon + 1)..].TrimStart(Blanks).TrimEnd(' ')
+                .Equals(IncludedFile, StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>Splits into the byte order mark, if any, and the lines with their line endings.</summary>
     private static (string Mark, List<string> Lines) Split(string content)

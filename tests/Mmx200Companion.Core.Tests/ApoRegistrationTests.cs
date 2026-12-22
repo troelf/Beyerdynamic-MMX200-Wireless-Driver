@@ -9,6 +9,17 @@ public class ApoRegistrationTests
     private const string FxGuid = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d}";
 
     [Theory]
+    [InlineData(@"C:\APO\config", true, true)]
+    [InlineData(@"C:\APO\config", false, false)]
+    [InlineData(null, true, false)]
+    [InlineData("", true, false)]
+    [InlineData("  ", true, false)]
+    public void Installed_needs_a_config_path_that_exists(string? configPath, bool exists, bool expected)
+    {
+        Assert.Equal(expected, ApoRegistration.IsInstalled(configPath, path => exists && path == configPath));
+    }
+
+    [Theory]
     [InlineData(",1", PreMix)]  // LFX
     [InlineData(",2", PostMix)] // GFX
     [InlineData(",5", PreMix)]  // SFX

@@ -1,6 +1,10 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Mmx200Companion.Core.Equalizer;
 
-/// <summary>Recognizes whether Equalizer APO is enabled for an audio endpoint.</summary>
+/// <summary>
+/// Recognizes whether Equalizer APO is installed and whether it is enabled for an audio endpoint.
+/// </summary>
 /// <remarks>
 /// <para>
 /// Windows keeps the audio effects of an endpoint as class ids in values of its registry key
@@ -31,6 +35,16 @@ public static class ApoRegistration
         "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},6", // MFX
         "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7", // EFX
     ];
+
+    /// <summary>
+    /// Whether Equalizer APO is installed. The registry alone does not tell: its uninstaller leaves
+    /// the config path behind (Setup/Setup.nsi, line 353). It also leaves the folder unless the user
+    /// chooses to remove the configurations (lines 294-300); then this is still true.
+    /// </summary>
+    /// <param name="configPath">The config path in the registry; null if there is none.</param>
+    /// <param name="directoryExists">Tells whether a folder exists.</param>
+    public static bool IsInstalled([NotNullWhen(true)] string? configPath, Func<string, bool> directoryExists) =>
+        !string.IsNullOrWhiteSpace(configPath) && directoryExists(configPath);
 
     /// <summary>Whether Equalizer APO is enabled for the endpoint with these values.</summary>
     /// <param name="readFxValue">

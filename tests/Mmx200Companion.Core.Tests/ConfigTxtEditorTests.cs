@@ -6,6 +6,7 @@ public class ConfigTxtEditorTests
 {
     private const string Include = "Include: mmx200-companion.txt";
     private const string Bom = "\uFEFF";
+    private const string BomLine = Bom + "# MMX 200 Companion";
 
     private static readonly string Fixture =
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "config-default.txt"));
@@ -22,7 +23,13 @@ public class ConfigTxtEditorTests
     [InlineData("")]
     [InlineData("Preamp: -3 dB\r\n")]
     [InlineData("Preamp: -3 dB\nInclude: mmx200-companion.txt")]
+    [InlineData("\uFEFF")]
     [InlineData("\uFEFFPreamp: -3 dB")]
+    [InlineData("\uFEFFInclude: mmx200-companion.txt")]
+    [InlineData("\uFEFFinclude: mmx200-companion.txt\n")]
+    [InlineData("\uFEFF# only a comment")]
+    [InlineData("\uFEFF\r\nPreamp: -3 dB\r\n")]
+    [InlineData("include: mmx200-companion.txt")]
     [InlineData("\r\n\r\n# only a comment")]
     public void Is_idempotent(string content)
     {
@@ -34,8 +41,11 @@ public class ConfigTxtEditorTests
     [Theory]
     [InlineData("Include: mmx200-companion.txt\r\nPreamp: -3 dB")]
     [InlineData("# mine\r\n\r\n  # more\r\nInclude: mmx200-companion.txt\r\nPreamp: -3 dB\r\n")]
-    [InlineData("\uFEFFInclude: mmx200-companion.txt")]
-    [InlineData(" \tINCLUDE: MMX200-Companion.txt \r\nPreamp: -3 dB\r\n")]
+    [InlineData("\uFEFF# mine\r\n\r\nInclude: mmx200-companion.txt\r\nPreamp: -3 dB\r\n")]
+    [InlineData("\uFEFF\nInclude: mmx200-companion.txt")]
+    [InlineData(" \tInclude \t:\t MMX200-Companion.TXT  \r\nPreamp: -3 dB\r\n")]
+    [InlineData("Include:mmx200-companion.txt\nPreamp: -3 dB\n")]
+    [InlineData("include: mmx200-companion.txt\r\nInclude: mmx200-companion.txt\r\nPreamp: -3 dB\r\n")]
     public void Content_with_include_as_first_active_line_stays_unchanged(string content)
     {
         Assert.Equal(content, ConfigTxtEditor.EnsureIncludeFirst(content));
@@ -47,7 +57,7 @@ public class ConfigTxtEditorTests
         Assert.Equal(
             Include + "\r\nPreamp: -3 dB\r\n\r\nDevice: all\r\n",
             ConfigTxtEditor.EnsureIncludeFirst(
-                "Preamp: -3 dB\r\n" + Include + "\r\n\r\n  include: MMX200-companion.TXT\t\r\nDevice: all\r\n"));
+                "Preamp: -3 dB\r\n" + Include + "\r\n\r\n  Include:MMX200-companion.TXT \r\nDevice: all\r\n"));
     }
 
     // Included twice, the filters would also be applied twice.
@@ -60,8 +70,47 @@ public class ConfigTxtEditorTests
                 "# mine\r\n" + Include + "\r\nPreamp: -3 dB\r\n" + Include + "\r\n"));
     }
 
+    // Equalizer APO ignores lines whose command has another case, and does not find a file whose name
+    // ends with a tab.
     [Theory]
-    [InlineData("\uFEFFPreamp: -3 dB\r\n", "\uFEFFInclude: mmx200-companion.txt\r\nPreamp: -3 dB\r\n")]
+    [InlineData("include: mmx200-companion.txt\r\n")]
+    [InlineData("INCLUDE: mmx200-companion.txt\r\nPreamp: -3 dB\r\n")]
+    [InlineData("Include: mmx200-companion.txt\t\r\n")]
+    [InlineData("Include mmx200-companion.txt\r\n")]
+    public void Include_that_equalizer_apo_does_not_understand_is_kept_and_does_not_count(string content)
+    {
+        Assert.Equal(Include + "\r\n" + content, ConfigTxtEditor.EnsureIncludeFirst(content));
+    }
+
+    // Equalizer APO takes the mark for a part of the first line and does not understand that line.
+    [Theory]
+    [InlineData("Preamp: -3 dB\r\nDevice: all\r\n", "Preamp: -3 dB\r\nDevice: all\r\n")]
+    [InlineData("Preamp: -3 dB", "Preamp: -3 dB")]
+    [InlineData("Preamp: -3 dB\r\nInclude: mmx200-companion.txt\r\n", "Preamp: -3 dB\r\n")]
+    [InlineData("Include: mmx200-companion.txt\r\nPreamp: -3 dB\r\n", "Preamp: -3 dB\r\n")]
+    [InlineData("include: mmx200-companion.txt\r\n", "include: mmx200-companion.txt\r\n")]
+    public void Line_with_bom_becomes_a_comment_followed_by_the_include(string content, string expectedRest)
+    {
+        var result = ConfigTxtEditor.EnsureIncludeFirst(Bom + content);
+
+        Assert.Equal(BomLine + "\r\n" + Include + "\r\n" + expectedRest, result);
+        Assert.DoesNotContain(result.Split('\n'), line => line.StartsWith(Bom + "Include", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("# mine\nPreamp: -3 dB\n", "# mine\nInclude: mmx200-companion.txt\nPreamp: -3 dB\n")]
+    [InlineData("\r\nPreamp: -3 dB", "\r\nInclude: mmx200-companion.txt\r\nPreamp: -3 dB")]
+    [InlineData("# mine", "# mine\r\nInclude: mmx200-companion.txt")]
+    [InlineData("", "\r\nInclude: mmx200-companion.txt\r\n")]
+    public void Comment_or_empty_line_with_bom_is_followed_by_the_include(string content, string expected)
+    {
+        Assert.Equal(Bom + expected, ConfigTxtEditor.EnsureIncludeFirst(Bom + content));
+    }
+
+    [Theory]
+    [InlineData(
+        "\uFEFFPreamp: -3 dB\r\n",
+        "\uFEFF# MMX 200 Companion\r\nInclude: mmx200-companion.txt\r\nPreamp: -3 dB\r\n")]
     [InlineData("A: 1\r\n\r\n B: 2 \r\n", "Include: mmx200-companion.txt\r\nA: 1\r\n\r\n B: 2 \r\n")]
     [InlineData("A: 1\r\nB: 2", "Include: mmx200-companion.txt\r\nA: 1\r\nB: 2")]
     public void Preserves_bom_crlf_and_missing_final_newline(string content, string expected)
@@ -121,6 +170,12 @@ public class ConfigTxtEditorTests
         var content = Bom + "# mine\n\n" + Include + "\n" + Fixture.Replace("\r\n", " \n\t") + "\n";
 
         Assert.True(ConfigTxtEditor.IsFactoryDefault(content));
+    }
+
+    [Fact]
+    public void Include_that_equalizer_apo_ignores_does_not_matter_for_factory_default()
+    {
+        Assert.True(ConfigTxtEditor.IsFactoryDefault("include: mmx200-companion.txt\r\n" + Fixture));
     }
 
     [Fact]

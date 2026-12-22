@@ -19,9 +19,9 @@ public sealed class RegistryApoLocator(Action<string>? log = null) : IApoLocator
     public ApoStatus Detect(string? outputGuid, string? micGuid)
     {
         var configDir = ReadValue(ApoKey, ConfigPathValue);
-        return string.IsNullOrWhiteSpace(configDir)
-            ? ApoStatus.NotInstalled
-            : new(true, configDir, IsEnabled("Render", outputGuid), IsEnabled("Capture", micGuid));
+        return ApoRegistration.IsInstalled(configDir, Directory.Exists)
+            ? new(true, configDir, IsEnabled("Render", outputGuid), IsEnabled("Capture", micGuid))
+            : ApoStatus.NotInstalled;
     }
 
     private bool IsEnabled(string direction, string? endpointGuid) =>
