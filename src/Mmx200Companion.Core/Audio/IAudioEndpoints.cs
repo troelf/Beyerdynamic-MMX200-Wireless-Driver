@@ -16,8 +16,8 @@ public sealed record EndpointInfo(string Id, string Guid, string Name);
 /// <item>A property is null while there is no such active endpoint. An endpoint and its volume
 /// are only ever available together.</item>
 /// <item>When an endpoint disappears or comes back, or when its volume has failed, its properties
-/// are replaced, never updated in place. Whoever has subscribed to <see cref="IVolumeControl.Changed"/> has to subscribe again
-/// to the new object.</item>
+/// are replaced, never updated in place. Whoever has subscribed to
+/// <see cref="IVolumeControl.Changed"/> has to subscribe again to the new object.</item>
 /// <item>All events, including those of the volumes, are raised on one background thread, one
 /// after the other. A handler that takes long holds up the following ones.</item>
 /// </list>

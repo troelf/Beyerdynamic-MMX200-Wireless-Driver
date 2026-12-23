@@ -39,6 +39,7 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
 
     // Used by the background thread only.
     private MMDeviceEnumerator? _enumerator;
+    private bool _hasChanged;
 
     /// <summary>
     /// Returns when the endpoints have been looked up, so the properties can be used at once. If
@@ -81,24 +82,36 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
     {
         try
         {
-            var isComplete = Refresh();
-            _started.Set();
-
+            // Begins with a refresh.
+            _refresh.Set();
+            var isComplete = false;
             while (true)
             {
-                var volumes = Slots.Select(slot => slot.Current?.Volume).OfType<EndpointVolumeControl>().ToArray();
-                WaitHandle[] signals = [_stop, _refresh, .. volumes.Select(volume => volume.ChangeSignal)];
+                try
+                {
+                    var volumes = Slots.Select(slot => slot.Current?.Volume).OfType<EndpointVolumeControl>().ToArray();
+                    WaitHandle[] signals = [_stop, _refresh, .. volumes.Select(volume => volume.ChangeSignal)];
 
-                // One that has failed is not replaced at once: it could be the same with the next one.
-                var isDone = isComplete && !volumes.Any(volume => volume.HasFailed);
-                var signaled = WaitHandle.WaitAny(signals, isDone ? Timeout.InfiniteTimeSpan : RetryInterval);
-                if (signaled == 0)
-                    return;
+                    // One that has failed is not replaced at once: it could be the same with the next one.
+                    var isDone = isComplete && !volumes.Any(volume => volume.HasFailed);
+                    var signaled = WaitHandle.WaitAny(signals, isDone ? Timeout.InfiniteTimeSpan : RetryInterval);
+                    if (signaled == 0)
+                        return;
 
-                if (signaled is 1 or WaitHandle.WaitTimeout)
-                    isComplete = Refresh();
-                else
-                    volumes[signaled - 2].RaiseChanged();
+                    if (signaled is 1 or WaitHandle.WaitTimeout)
+                        isComplete = Refresh();
+                    else
+                        volumes[signaled - 2].RaiseChanged();
+                }
+                catch (Exception e)
+                {
+                    // Unhandled, it would end the whole process. Waits, because it may happen again.
+                    LogOnce($"unexpected error: {e}");
+                    _stop.WaitOne(RetryInterval);
+                    _refresh.Set();
+                }
+
+                _started.Set();
             }
         }
         finally
@@ -116,21 +129,16 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
     {
         // First, so that an endpoint that is already back gets a new volume control: the old one
         // stays without function.
-        var hasChanged = false;
         while (_notifications.LostIds.TryDequeue(out var id))
         {
             foreach (var slot in Slots.Where(slot => slot.Current?.Info.Id == id))
-            {
                 Replace(slot, null, "removed");
-                hasChanged = true;
-            }
         }
 
         var isComplete = true;
         foreach (var slot in Slots.Where(slot => slot.Current is { Volume.HasFailed: true }))
         {
             Replace(slot, null, "failed, connecting again");
-            hasChanged = true;
             isComplete = false;
         }
 
@@ -142,7 +150,7 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
         {
             try
             {
-                hasChanged |= Update(slot);
+                Update(slot);
             }
             catch (Exception e)
             {
@@ -155,13 +163,13 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
 
         if (isComplete)
             ForgetLogged();
-        if (hasChanged)
+        if (_hasChanged)
             RaiseEndpointsChanged();
         return isComplete;
     }
 
-    /// <summary>Looks for the endpoint of one direction. Returns whether it has changed.</summary>
-    private bool Update(Slot slot)
+    /// <summary>Looks for the endpoint of one direction.</summary>
+    private void Update(Slot slot)
     {
         _enumerator ??= Connect();
 
@@ -174,23 +182,20 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
 
         if (found.Count == 0)
         {
-            if (slot.Current is null)
-                return false;
-
-            Replace(slot, null, "removed");
-            return true;
+            if (slot.Current is not null)
+                Replace(slot, null, "removed");
+            return;
         }
 
         var (first, firstInfo) = found[0];
         if (slot.Current?.Info == firstInfo)
-            return false;
+            return;
 
         if (found.Count > 1)
             LogOnce($"{found.Count} {slot.Flow} endpoints belong to the dongle, using the first one");
 
         var volume = new EndpointVolumeControl(first, message => LogOnce($"{slot.Flow} endpoint: {message}"));
         Replace(slot, new Endpoint(firstInfo, volume), "found");
-        return true;
     }
 
     /// <summary>Returns null if the device does not belong to the dongle.</summary>
@@ -255,6 +260,7 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
     {
         var previous = slot.Current;
         slot.Current = endpoint;
+        _hasChanged = true;
         previous?.Volume.Dispose();
 
         var info = (endpoint ?? previous)?.Info;
@@ -271,6 +277,7 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
 
     private void RaiseEndpointsChanged()
     {
+        _hasChanged = false;
         if (IsStopping)
             return;
 

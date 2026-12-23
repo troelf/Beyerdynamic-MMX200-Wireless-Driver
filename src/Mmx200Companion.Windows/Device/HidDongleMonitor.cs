@@ -29,6 +29,7 @@ public sealed class HidDongleMonitor : IDongleMonitor
     // Used by the background thread only.
     private readonly List<OpenChannel> _channels = [];
     private readonly Dictionary<string, string> _skippedPaths = [];
+    private readonly HashSet<string> _loggedErrors = [];
 
     private bool _started;
     private volatile bool _isPresent;
@@ -66,23 +67,35 @@ public sealed class HidDongleMonitor : IDongleMonitor
             var nextScan = Environment.TickCount64;
             while (true)
             {
-                var untilScan = nextScan - Environment.TickCount64;
-                if (untilScan <= 0)
+                try
                 {
-                    Scan();
-                    untilScan = (long)ScanInterval.TotalMilliseconds;
-                    nextScan = Environment.TickCount64 + untilScan;
+                    var untilScan = nextScan - Environment.TickCount64;
+                    if (untilScan <= 0)
+                    {
+                        Scan();
+                        untilScan = (long)ScanInterval.TotalMilliseconds;
+                        nextScan = Environment.TickCount64 + untilScan;
+                    }
+
+                    WaitHandle[] signals = [_stop, .. _channels.Select(channel => channel.ReadCompleted)];
+                    var signaled = WaitHandle.WaitAny(signals, (int)untilScan);
+                    if (signaled == 0)
+                        return;
+
+                    // After a removal the next look waits a full interval, so that Windows has
+                    // finished removing the device.
+                    if (signaled != WaitHandle.WaitTimeout && !TryReceive(_channels[signaled - 1]))
+                        nextScan = Environment.TickCount64 + (long)ScanInterval.TotalMilliseconds;
                 }
-
-                WaitHandle[] signals = [_stop, .. _channels.Select(channel => channel.ReadCompleted)];
-                var signaled = WaitHandle.WaitAny(signals, (int)untilScan);
-                if (signaled == 0)
-                    return;
-
-                // After a removal the next look waits a full interval, so that Windows has
-                // finished removing the device.
-                if (signaled != WaitHandle.WaitTimeout && !TryReceive(_channels[signaled - 1]))
+                catch (Exception e)
+                {
+                    // Unhandled, it would end the whole process. The channels may be in any state now,
+                    // so the next scan opens them again.
+                    if (_loggedErrors.Add(e.ToString()))
+                        Log($"unexpected error: {e}");
+                    CloseChannels();
                     nextScan = Environment.TickCount64 + (long)ScanInterval.TotalMilliseconds;
+                }
             }
         }
         finally
@@ -180,8 +193,10 @@ public sealed class HidDongleMonitor : IDongleMonitor
 
     private void CloseChannels()
     {
-        _channels.ForEach(channel => channel.Dispose());
+        // Off the list first: closing one of them twice would free its memory twice.
+        OpenChannel[] channels = [.. _channels];
         _channels.Clear();
+        Array.ForEach(channels, channel => channel.Dispose());
     }
 
     private void Raise<T>(Action<T>? handlers, T value)
