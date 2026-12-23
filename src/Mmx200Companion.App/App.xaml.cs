@@ -67,7 +67,8 @@ public partial class App : Application
         }
         catch (Exception exception)
         {
-            // Half an app without an icon could not even be closed.
+            // Half an app could not even be closed. An icon that Windows refuses does not end up here:
+            // it is tried again.
             _logger.Write($"cannot start: {exception}");
             Shutdown(1);
         }
@@ -133,7 +134,7 @@ public partial class App : Application
             _background);
         _viewModel.PropertyChanged += LogLink;
 
-        _trayIcon = new TrayIcon(_viewModel, new AppWindows(_viewModel, log), log);
+        _trayIcon = new TrayIcon(_viewModel, new AppWindows(_viewModel, log), log, onGivenUp: () => Shutdown(1));
         _viewModel.Start();
     }
 
