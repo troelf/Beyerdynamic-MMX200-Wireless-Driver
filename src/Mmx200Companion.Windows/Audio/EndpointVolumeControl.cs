@@ -19,14 +19,20 @@ internal sealed class EndpointVolumeControl : IVolumeControl, IDisposable
     // Never disposed, because a last notification may still arrive after Dispose().
     private readonly AutoResetEvent _changeSignal = new(false);
 
+    private volatile bool _hasFailed;
+
     // Guards the volume against being disposed while in use, and the fields below.
     private readonly Lock _lock = new();
-    private readonly HashSet<string> _loggedFailures = [];
     private bool _disposed;
     private float _lastLevel;
     private bool _lastMuted;
 
     /// <summary>Takes over the device; both are disposed together.</summary>
+    /// <param name="device">The device of the endpoint.</param>
+    /// <param name="log">Receives a message for every failure, on any thread.</param>
+    /// <exception cref="Exception">
+    /// Volume and mute cannot be read. So the last known values always come from Windows.
+    /// </exception>
     public EndpointVolumeControl(MMDevice device, Action<string> log)
     {
         _log = log;
@@ -35,12 +41,32 @@ internal sealed class EndpointVolumeControl : IVolumeControl, IDisposable
 
         // Only a signal: Windows does not allow handlers of notifications to wait for anything.
         _volume.OnVolumeNotification += _ => _changeSignal.Set();
+
+        try
+        {
+            _lastLevel = _volume.MasterVolumeLevelScalar;
+            _lastMuted = _volume.Mute;
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     public event Action? Changed;
 
-    /// <summary>Set after a change, to have the owner call <see cref="RaiseChanged"/>.</summary>
+    /// <summary>
+    /// Set after a change, to have the owner call <see cref="RaiseChanged"/>, and after the first
+    /// failure.
+    /// </summary>
     public WaitHandle ChangeSignal => _changeSignal;
+
+    /// <summary>
+    /// Whether Windows has refused something. This object may then never work again, for example
+    /// because the audio service has been restarted, so the owner should replace it.
+    /// </summary>
+    public bool HasFailed => _hasFailed;
 
     public float Level
     {
@@ -105,7 +131,7 @@ internal sealed class EndpointVolumeControl : IVolumeControl, IDisposable
         }
     }
 
-    /// <summary>Accesses the volume under the lock. Failures are logged once each.</summary>
+    /// <summary>Accesses the volume under the lock.</summary>
     private void Try(string action, Action access)
     {
         string failure;
@@ -125,10 +151,12 @@ internal sealed class EndpointVolumeControl : IVolumeControl, IDisposable
             {
                 // Not only COMException: .NET turns some of the error codes into other types.
                 failure = $"{action} failed: {e.Message}";
+                if (!_hasFailed)
+                {
+                    _hasFailed = true;
+                    _changeSignal.Set();
+                }
             }
-
-            if (!_loggedFailures.Add(failure))
-                return;
         }
 
         _log(failure);

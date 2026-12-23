@@ -400,6 +400,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>The volume and mute properties of one endpoint, which may come and go.</summary>
+    /// <remarks>
+    /// They only ever show what the endpoint reports, because Windows can refuse a change: a
+    /// microphone must not be shown as muted while others can hear it. Whoever has set a value that
+    /// was not accepted is told so by a change to the value that is shown.
+    /// </remarks>
     private sealed class VolumeChannel(MainViewModel owner, string volumeProperty, string mutedProperty)
     {
         private IVolumeControl? _control;
@@ -417,8 +422,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     return;
 
                 var percent = Math.Round(Math.Clamp(value, 0, 100));
-                if (owner.SetProperty(ref _percent, percent, volumeProperty))
-                    _control.Level = (float)(percent / 100);
+                if (percent == _percent)
+                    return;
+
+                _control.Level = (float)(percent / 100);
+                Read();
+                if (percent != _percent)
+                    owner.OnPropertyChanged(volumeProperty);
             }
         }
 
@@ -427,8 +437,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             get => _muted;
             set
             {
-                if (_control is not null && owner.SetProperty(ref _muted, value, mutedProperty))
-                    _control.Muted = value;
+                if (_control is null || value == _muted)
+                    return;
+
+                _control.Muted = value;
+                Read();
+                if (value != _muted)
+                    owner.OnPropertyChanged(mutedProperty);
             }
         }
 

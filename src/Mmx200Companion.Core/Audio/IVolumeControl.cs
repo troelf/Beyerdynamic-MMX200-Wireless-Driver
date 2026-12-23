@@ -2,8 +2,9 @@ namespace Mmx200Companion.Core.Audio;
 
 /// <summary>Volume and mute of one audio endpoint, as Windows shows them.</summary>
 /// <remarks>
-/// May be used from any thread and never throws. Once the endpoint is gone, setting has no
-/// effect and reading returns the last known value.
+/// May be used from any thread and never throws. If Windows refuses it, or once the endpoint is
+/// gone, setting has no effect and reading returns the last known value. So only reading tells
+/// whether a change has been accepted.
 /// </remarks>
 public interface IVolumeControl
 {

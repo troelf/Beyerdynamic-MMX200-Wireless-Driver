@@ -34,8 +34,10 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
     private readonly ManualResetEvent _started = new(false);
     private readonly AutoResetEvent _refresh = new(false);
 
+    // Used by any thread, under a lock on it.
+    private readonly HashSet<string> _logged = [];
+
     // Used by the background thread only.
-    private readonly HashSet<string> _loggedFailures = [];
     private MMDeviceEnumerator? _enumerator;
 
     /// <summary>
@@ -86,7 +88,10 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
             {
                 var volumes = Slots.Select(slot => slot.Current?.Volume).OfType<EndpointVolumeControl>().ToArray();
                 WaitHandle[] signals = [_stop, _refresh, .. volumes.Select(volume => volume.ChangeSignal)];
-                var signaled = WaitHandle.WaitAny(signals, isComplete ? Timeout.InfiniteTimeSpan : RetryInterval);
+
+                // One that has failed is not replaced at once: it could be the same with the next one.
+                var isDone = isComplete && !volumes.Any(volume => volume.HasFailed);
+                var signaled = WaitHandle.WaitAny(signals, isDone ? Timeout.InfiniteTimeSpan : RetryInterval);
                 if (signaled == 0)
                     return;
 
@@ -104,7 +109,8 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
 
     /// <summary>
     /// Brings the properties up to date. Returns false if that failed and is worth another try, as
-    /// it can be while Windows is still starting its audio services.
+    /// it can be while Windows is still starting its audio services, or if a volume control has been
+    /// replaced and may fail again.
     /// </summary>
     private bool Refresh()
     {
@@ -115,12 +121,23 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
         {
             foreach (var slot in Slots.Where(slot => slot.Current?.Info.Id == id))
             {
-                Replace(slot, null);
+                Replace(slot, null, "removed");
                 hasChanged = true;
             }
         }
 
         var isComplete = true;
+        foreach (var slot in Slots.Where(slot => slot.Current is { Volume.HasFailed: true }))
+        {
+            Replace(slot, null, "failed, connecting again");
+            hasChanged = true;
+            isComplete = false;
+        }
+
+        // The audio service may have been restarted, and then the enumerator is of no more use either.
+        if (!isComplete)
+            Disconnect();
+
         foreach (var slot in Slots)
         {
             try
@@ -131,12 +148,13 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
             {
                 // Not only COMException: .NET turns some of the error codes into other types.
                 isComplete = false;
-                LogFailure($"looking for the {slot.Flow} endpoint failed: {e.Message}");
+                LogOnce($"looking for the {slot.Flow} endpoint failed: {e.Message}");
+                Disconnect();
             }
         }
 
         if (isComplete)
-            _loggedFailures.Clear();
+            ForgetLogged();
         if (hasChanged)
             RaiseEndpointsChanged();
         return isComplete;
@@ -159,7 +177,7 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
             if (slot.Current is null)
                 return false;
 
-            Replace(slot, null);
+            Replace(slot, null, "removed");
             return true;
         }
 
@@ -168,9 +186,10 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
             return false;
 
         if (found.Count > 1)
-            Log($"{found.Count} {slot.Flow} endpoints belong to the dongle, using the first one");
+            LogOnce($"{found.Count} {slot.Flow} endpoints belong to the dongle, using the first one");
 
-        Replace(slot, new Endpoint(firstInfo, new EndpointVolumeControl(first, Log)));
+        var volume = new EndpointVolumeControl(first, message => LogOnce($"{slot.Flow} endpoint: {message}"));
+        Replace(slot, new Endpoint(firstInfo, volume), "found");
         return true;
     }
 
@@ -187,13 +206,13 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
             if (EndpointId.TryGetGuid(id, out var guid))
                 return new EndpointInfo(id, guid, device.FriendlyName);
 
-            LogFailure($"endpoint skipped, its id has no GUID: {id}");
+            LogOnce($"endpoint skipped, its id has no GUID: {id}");
         }
         catch (Exception e)
         {
             // Must not keep the others from being found. If it was just being removed, a
             // notification follows.
-            LogFailure($"endpoint skipped: {e.Message}");
+            LogOnce($"endpoint skipped: {e.Message}");
         }
 
         return null;
@@ -214,15 +233,32 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
         }
     }
 
-    private void Replace(Slot slot, Endpoint? endpoint)
+    private void Disconnect()
+    {
+        try
+        {
+            _enumerator?.UnregisterEndpointNotificationCallback(_notifications);
+        }
+        catch (Exception)
+        {
+            // Does no harm: at worst, a notification causes a refresh that would not be needed.
+        }
+
+        _enumerator?.Dispose();
+        _enumerator = null;
+    }
+
+    /// <param name="slot">The place.</param>
+    /// <param name="endpoint">What it gets; null for nothing.</param>
+    /// <param name="change">What has happened, for the log.</param>
+    private void Replace(Slot slot, Endpoint? endpoint, string change)
     {
         var previous = slot.Current;
         slot.Current = endpoint;
         previous?.Volume.Dispose();
 
-        Log(endpoint is null
-            ? $"{slot.Flow} endpoint removed: {previous?.Info.Name}"
-            : $"{slot.Flow} endpoint found: {endpoint.Info.Name} {endpoint.Info.Guid}");
+        var info = (endpoint ?? previous)?.Info;
+        LogOnce($"{slot.Flow} endpoint {change}: {info?.Name} {info?.Guid}");
     }
 
     private void Close()
@@ -230,16 +266,7 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
         foreach (var slot in Slots)
             slot.Current?.Volume.Dispose();
 
-        try
-        {
-            _enumerator?.UnregisterEndpointNotificationCallback(_notifications);
-        }
-        catch (Exception)
-        {
-            // Does no harm: nobody waits for the signals of the notifications any more.
-        }
-
-        _enumerator?.Dispose();
+        Disconnect();
     }
 
     private void RaiseEndpointsChanged()
@@ -258,11 +285,22 @@ public sealed class DongleAudioEndpoints : IAudioEndpoints
         }
     }
 
-    // Not again with every try.
-    private void LogFailure(string message)
+    // Not again with every try, until everything is fine.
+    private void LogOnce(string message)
     {
-        if (_loggedFailures.Add(message))
-            Log(message);
+        lock (_logged)
+        {
+            if (!_logged.Add(message))
+                return;
+        }
+
+        Log(message);
+    }
+
+    private void ForgetLogged()
+    {
+        lock (_logged)
+            _logged.Clear();
     }
 
     // Silent after Dispose(), when the owner may already have closed the log.

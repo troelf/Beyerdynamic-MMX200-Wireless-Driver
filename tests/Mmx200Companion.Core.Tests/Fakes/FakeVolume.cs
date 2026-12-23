@@ -7,6 +7,12 @@ internal sealed class FakeVolume(float level = 0.5f) : IVolumeControl
     private float _level = level;
     private bool _muted;
 
+    /// <summary>Whether setting has no effect, as when Windows refuses it.</summary>
+    public bool IsRefusing { get; set; }
+
+    /// <summary>The highest level the device can do.</summary>
+    public float MaxLevel { get; set; } = 1;
+
     /// <summary>Whether the code under test has set the level.</summary>
     public bool WasSet { get; private set; }
 
@@ -16,14 +22,19 @@ internal sealed class FakeVolume(float level = 0.5f) : IVolumeControl
         set
         {
             WasSet = true;
-            ChangeTo(value, _muted);
+            if (!IsRefusing)
+                ChangeTo(Math.Min(value, MaxLevel), _muted);
         }
     }
 
     public bool Muted
     {
         get => _muted;
-        set => ChangeTo(_level, value);
+        set
+        {
+            if (!IsRefusing)
+                ChangeTo(_level, value);
+        }
     }
 
     public event Action? Changed;

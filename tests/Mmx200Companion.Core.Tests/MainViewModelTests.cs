@@ -197,6 +197,89 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Equal(0.6796f, _output.Level); // not written again
     }
 
+    // Otherwise the microphone would be shown as muted while others can hear it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Mute_that_windows_refuses_is_not_shown(bool muted)
+    {
+        _output.Muted = muted;
+        _mic.Muted = muted;
+        var viewModel = StartConnectable();
+        _output.IsRefusing = true;
+        _mic.IsRefusing = true;
+        var changes = new PropertyChanges(viewModel);
+
+        viewModel.OutputMuted = !muted;
+        viewModel.MicMuted = !muted;
+
+        Assert.Equal(muted, viewModel.OutputMuted);
+        Assert.Equal(muted, viewModel.MicMuted);
+
+        // The buttons have changed already and have to be told to go back.
+        Assert.Equal([nameof(MainViewModel.OutputMuted), nameof(MainViewModel.MicMuted)], changes);
+    }
+
+    [Fact]
+    public void Volume_that_windows_refuses_is_not_shown()
+    {
+        var viewModel = StartConnectable();
+        _output.IsRefusing = true;
+        _mic.IsRefusing = true;
+        var changes = new PropertyChanges(viewModel);
+
+        viewModel.OutputVolume = 10;
+        viewModel.MicVolume = 10;
+
+        Assert.Equal(40, viewModel.OutputVolume);
+        Assert.Equal(80, viewModel.MicVolume);
+        Assert.Equal([nameof(MainViewModel.OutputVolume), nameof(MainViewModel.MicVolume)], changes);
+    }
+
+    [Fact]
+    public void After_setting_what_the_endpoint_has_made_of_it_is_shown_at_once()
+    {
+        var viewModel = StartConnectable();
+        _output.MaxLevel = 0.75f;
+        _ui.IsHolding = true; // no notification comes through
+
+        viewModel.OutputVolume = 90;
+        viewModel.MicMuted = true;
+
+        Assert.Equal(75, viewModel.OutputVolume);
+        Assert.True(viewModel.MicMuted);
+    }
+
+    [Fact]
+    public void Setting_volume_and_mute_reports_each_change_once()
+    {
+        var viewModel = StartConnectable();
+        var changes = new PropertyChanges(viewModel);
+
+        viewModel.OutputVolume = 68;
+        viewModel.MicMuted = true;
+
+        Assert.Equal([nameof(MainViewModel.OutputVolume), nameof(MainViewModel.MicMuted)], changes);
+    }
+
+    // The audio endpoints replace a control that has failed.
+    [Fact]
+    public void Control_that_replaces_a_failed_one_shows_and_takes_values_again()
+    {
+        var viewModel = StartConnectable();
+        _mic.IsRefusing = true;
+        viewModel.MicMuted = true;
+        Assert.False(viewModel.MicMuted);
+
+        var mic = new FakeVolume(0.8f);
+        _endpoints.Replace(_output, mic);
+        viewModel.MicMuted = true;
+
+        Assert.True(viewModel.AudioAvailable);
+        Assert.True(viewModel.MicMuted);
+        Assert.True(mic.Muted);
+    }
+
     [Fact]
     public void No_endpoints_means_audio_unavailable_and_setters_noop()
     {
