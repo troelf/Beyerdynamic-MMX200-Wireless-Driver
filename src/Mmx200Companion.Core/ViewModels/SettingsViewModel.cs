@@ -24,7 +24,7 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
         _maySaveUnasked = store.LastLoad != LoadResult.Unreadable;
 
         // What the user has chosen is unknown then, but Windows still knows it.
-        if (store.LastLoad is LoadResult.Corrupt or LoadResult.Unreadable)
+        if (autostart.IsManaged && store.LastLoad is LoadResult.Corrupt or LoadResult.Unreadable)
             Remember(Current with { StartWithWindows = autostart.Enabled });
     }
 
@@ -85,11 +85,11 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Makes Windows follow the setting, which it does not do yet when the app runs for the first
-    /// time. Changes nothing if the settings could not be loaded.
+    /// time. Changes nothing if the settings could not be loaded or the autostart is not managed.
     /// </summary>
     internal void ApplyAutostart()
     {
-        if (_autostart.Enabled != StartWithWindows)
+        if (_autostart.IsManaged && _autostart.Enabled != StartWithWindows)
             _autostart.Enabled = StartWithWindows;
     }
 

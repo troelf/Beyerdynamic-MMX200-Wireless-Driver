@@ -68,6 +68,62 @@ public sealed class SettingsViewModelTests : IDisposable
         Assert.Equal(1, _autostart.WriteCount); // only the one of this test
     }
 
+    // An automated check that finds a damaged file must not make the next normal start switch the
+    // autostart of the user off.
+    [Fact]
+    public void Unmanaged_autostart_says_nothing_about_corrupt_settings()
+    {
+        _dir.Write("settings.json", "{ \"Start");
+        var viewModel = Create(new FakeAutostart { IsManaged = false });
+        Assert.True(viewModel.StartWithWindows);
+
+        viewModel.VolumeGuardPercent = 40;
+        viewModel.Dispose();
+
+        Assert.Equal(new AppSettings { VolumeGuardPercent = 40 }, new SettingsStore(_dir.Path).Load());
+    }
+
+    [Fact]
+    public void Unmanaged_autostart_says_nothing_about_unreadable_settings()
+    {
+        Store(new AppSettings { StartWithWindows = false });
+        SettingsViewModel viewModel;
+        using (File.Open(SettingsFile, FileMode.Open, FileAccess.Read, FileShare.None))
+            viewModel = Create(new FakeAutostart { IsManaged = false });
+
+        Assert.True(viewModel.StartWithWindows);
+        viewModel.Dispose();
+        Assert.False(new SettingsStore(_dir.Path).Load().StartWithWindows);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unmanaged_autostart_is_never_written_and_the_stored_setting_stays(bool enabled)
+    {
+        Store(new AppSettings { StartWithWindows = enabled });
+        var autostart = new FakeAutostart { IsManaged = false };
+        var viewModel = Create(autostart);
+
+        viewModel.ApplyAutostart();
+        viewModel.Dispose();
+        Assert.Equal(enabled, new SettingsStore(_dir.Path).Load().StartWithWindows);
+
+        viewModel.StartWithWindows = !enabled;
+        Assert.Equal(0, autostart.WriteCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Corrupt_settings_take_over_what_windows_does(bool enabled)
+    {
+        _autostart.Enabled = enabled;
+        _dir.Write("settings.json", "{ \"Start");
+
+        Assert.Equal(enabled, Create().StartWithWindows);
+    }
+
     [Fact]
     public void Every_change_is_reported_and_saved()
     {
@@ -164,5 +220,6 @@ public sealed class SettingsViewModelTests : IDisposable
 
     private void Store(AppSettings settings) => new SettingsStore(_dir.Path).Save(settings);
 
-    private SettingsViewModel Create() => new(new SettingsStore(_dir.Path), _autostart, _ui, _time);
+    private SettingsViewModel Create(IAutostart? autostart = null) =>
+        new(new SettingsStore(_dir.Path), autostart ?? _autostart, _ui, _time);
 }

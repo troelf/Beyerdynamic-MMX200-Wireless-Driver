@@ -8,6 +8,8 @@ namespace Mmx200Companion.App;
 /// </summary>
 internal sealed class NoAutostart : IAutostart
 {
+    public bool IsManaged => false;
+
     public bool Enabled
     {
         get => false;

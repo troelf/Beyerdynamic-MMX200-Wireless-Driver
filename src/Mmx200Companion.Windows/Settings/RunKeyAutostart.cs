@@ -12,6 +12,8 @@ public sealed class RunKeyAutostart(string exePath, Action<string>? log = null) 
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "Mmx200Companion";
 
+    public bool IsManaged => true;
+
     /// <summary>
     /// Whether Windows starts this very file. A value that starts a copy somewhere else does not
     /// count, so that the app replaces it after it has been moved.
