@@ -25,6 +25,7 @@ public sealed class EqualizerViewModel : ObservableObject, IDisposable
     private (string? Dir, string Content)? _applied;
 
     private ApoStatus _status = ApoStatus.NotInstalled;
+    private bool _hasOtherEntries;
     private string? _applyError;
     private string? _profileError;
 
@@ -65,6 +66,16 @@ public sealed class EqualizerViewModel : ObservableObject, IDisposable
     {
         get => _status;
         private set => SetProperty(ref _status, value);
+    }
+
+    /// <summary>
+    /// Whether to tell the user that Equalizer APO has entries that are not from this app and can
+    /// change the sound as well.
+    /// </summary>
+    public bool HasOtherEntries
+    {
+        get => _hasOtherEntries;
+        private set => SetProperty(ref _hasOtherEntries, value);
     }
 
     /// <summary>Why the equalizers could not be handed to Equalizer APO; null if they were.</summary>
@@ -200,10 +211,11 @@ public sealed class EqualizerViewModel : ObservableObject, IDisposable
         _background.Run(() =>
         {
             action(output, mic);
-            var (status, error) = (_service.Status, _service.LastError);
+            var (status, hasOtherEntries, error) = (_service.Status, _service.HasOtherEntries, _service.LastError);
             _ui.Post(() =>
             {
                 Status = status;
+                HasOtherEntries = hasOtherEntries;
                 ApplyError = error;
             });
         });

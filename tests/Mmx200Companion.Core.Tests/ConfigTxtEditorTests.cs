@@ -170,6 +170,33 @@ public class ConfigTxtEditorTests
         Assert.Equal(expected, ConfigTxtEditor.HasInclude(content));
     }
 
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("\uFEFF", false)]
+    [InlineData("Include: mmx200-companion.txt\r\n", false)]
+    [InlineData("\uFEFFInclude: mmx200-companion.txt\r\n", false)]
+    [InlineData("\uFEFF# mine\r\nInclude: mmx200-companion.txt\r\n", false)]
+    [InlineData("# mine\n\n \t\nInclude: mmx200-companion.txt\n  # Preamp: -3 dB\n", false)]
+    [InlineData("Include: mmx200-companion.txt\ninclude: mmx200-companion.txt\n", false)] // ignored by Equalizer APO
+    [InlineData("Include: mmx200-companion.txt\r\nPreamp: -3 dB", true)]
+    [InlineData("Filter 1: ON PK Fc 100 Hz Gain 3 dB Q 1\nInclude: mmx200-companion.txt", true)]
+    [InlineData("Include: mmx200-companion.txt\r\n# mine\r\n  Include: mine.txt\r\n", true)]
+    [InlineData("\uFEFFPreamp: -3 dB\r\nInclude: mmx200-companion.txt\r\n", true)]
+    [InlineData("Preamp: -3 dB", true)]
+    public void HasOtherEntries_finds_active_lines_apart_from_our_include(string content, bool expected)
+    {
+        Assert.Equal(expected, ConfigTxtEditor.HasOtherEntries(content));
+    }
+
+    // Once we have commented them out. Whoever enables them again does hear them.
+    [Fact]
+    public void Factory_lines_are_other_entries_only_while_they_are_active()
+    {
+        Assert.True(ConfigTxtEditor.HasOtherEntries(Include + "\r\n" + Fixture));
+        Assert.False(ConfigTxtEditor.HasOtherEntries(
+            Include + "\r\n" + ConfigTxtEditor.DisableFactoryDefaults(Fixture)));
+    }
+
     // Also checks that the lines known to the editor are those of the file.
     [Fact]
     public void Fixture_is_factory_default()

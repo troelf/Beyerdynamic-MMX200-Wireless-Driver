@@ -365,6 +365,81 @@ public sealed class EqualizerServiceTests : IDisposable
         Assert.All(Read(ConfigFile).Split("\r\n")[1..], line => Assert.StartsWith("# ", line));
     }
 
+    [Fact]
+    public void Other_entries_are_noticed_when_applying()
+    {
+        WriteConfig("Preamp: -1 dB\r\n"u8);
+        var service = new EqualizerService(_locator);
+        Assert.False(service.HasOtherEntries);
+
+        service.Refresh(OutputGuid, MicGuid);
+        Assert.True(service.HasOtherEntries);
+
+        service.Apply(Output, Mic);
+        Assert.True(service.HasOtherEntries);
+
+        WriteConfig("# Preamp: -1 dB\r\n"u8);
+        service.Apply(Output, Mic);
+        Assert.False(service.HasOtherEntries);
+    }
+
+    [Fact]
+    public void Other_entries_added_or_removed_later_are_noticed_with_the_next_refresh()
+    {
+        var service = Service();
+        service.Apply(Output, Mic);
+        Assert.False(service.HasOtherEntries);
+
+        WriteConfig("Include: mmx200-companion.txt\r\nPreamp: -1 dB\r\n"u8);
+        service.Refresh(OutputGuid, MicGuid);
+        Assert.True(service.HasOtherEntries);
+
+        File.Delete(_dir.File(ConfigFile));
+        service.Refresh(OutputGuid, MicGuid);
+        Assert.False(service.HasOtherEntries);
+    }
+
+    // They are about to be commented out.
+    [Fact]
+    public void Factory_config_has_no_other_entries_neither_before_nor_after_the_setup()
+    {
+        WriteConfig(Fixture);
+
+        var service = Service();
+        Assert.False(service.HasOtherEntries);
+
+        service.Apply(Output, Mic);
+        Assert.False(service.HasOtherEntries);
+    }
+
+    [Fact]
+    public void Without_installation_there_are_no_other_entries()
+    {
+        WriteConfig("Preamp: -1 dB\r\n"u8);
+        var service = Service();
+        Assert.True(service.HasOtherEntries);
+
+        _locator.Status = new(false, _dir.Path, false, false);
+        service.Refresh(OutputGuid, MicGuid);
+
+        Assert.False(service.HasOtherEntries);
+    }
+
+    // As while another program is saving it.
+    [Fact]
+    public void Config_txt_that_cannot_be_read_changes_nothing_about_the_other_entries()
+    {
+        WriteConfig("Preamp: -1 dB\r\n"u8);
+        var service = Service();
+
+        using (File.Open(_dir.File(ConfigFile), FileMode.Open, FileAccess.Read, FileShare.None))
+            service.Refresh(OutputGuid, MicGuid);
+
+        Assert.True(service.HasOtherEntries);
+        Assert.Contains(ConfigFile, Assert.Single(_log));
+        Assert.Null(service.LastError);
+    }
+
     private EqualizerService Service()
     {
         var service = new EqualizerService(_locator, _log.Add);

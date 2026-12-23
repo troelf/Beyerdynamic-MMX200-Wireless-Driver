@@ -189,6 +189,9 @@
   <data name="EqStaysHint" xml:space="preserve">
     <value>Änderungen wirken sofort. Der Equalizer bleibt auch bei beendeter App aktiv.</value>
   </data>
+  <data name="EqOtherEntriesHint" xml:space="preserve">
+    <value>In Equalizer APO sind weitere Einträge aktiv. Sie wirken zusätzlich auf den Klang.</value>
+  </data>
   <data name="DiagnosticsTitle" xml:space="preserve">
     <value>Diagnose – MMX 200 Companion (inoffiziell)</value>
   </data>

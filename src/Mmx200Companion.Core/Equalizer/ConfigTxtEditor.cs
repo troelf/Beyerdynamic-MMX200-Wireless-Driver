@@ -76,6 +76,13 @@ public static class ConfigTxtEditor
     public static bool HasInclude(string content) => Split(content).Lines.Exists(line => IsInclude(line));
 
     /// <summary>
+    /// Whether there are active lines apart from <see cref="IncludeLine"/>, which can change the sound
+    /// as well.
+    /// </summary>
+    public static bool HasOtherEntries(string content) =>
+        Split(content).Lines.Exists(line => IsActive(line) && !IsInclude(line));
+
+    /// <summary>
     /// Whether the active lines, apart from <see cref="IncludeLine"/>, are exactly those that
     /// Equalizer APO comes with. Blanks around the lines do not matter.
     /// </summary>

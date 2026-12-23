@@ -37,9 +37,12 @@
             <TextBlock Style="{StaticResource ErrorText}"
                        Text="{Binding Equalizer.ProfileError, StringFormat={x:Static p:Strings.ProfileError}}"
                        Visibility="{Binding Equalizer.ProfileError, Converter={StaticResource VisibleIf}}" />
-            <TextBlock Style="{StaticResource Caption}"
-                       Text="{x:Static p:Strings.EqStaysHint}"
-                       Visibility="{Binding EqAvailable, Converter={StaticResource VisibleIf}}" />
+            <StackPanel Visibility="{Binding EqAvailable, Converter={StaticResource VisibleIf}}">
+                <TextBlock Style="{StaticResource Caption}"
+                           Text="{x:Static p:Strings.EqOtherEntriesHint}"
+                           Visibility="{Binding Equalizer.HasOtherEntries, Converter={StaticResource VisibleIf}}" />
+                <TextBlock Style="{StaticResource Caption}" Text="{x:Static p:Strings.EqStaysHint}" />
+            </StackPanel>
         </StackPanel>
     </Grid>
 </Window>

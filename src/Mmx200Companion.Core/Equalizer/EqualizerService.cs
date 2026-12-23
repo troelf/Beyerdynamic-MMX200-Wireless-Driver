@@ -30,14 +30,41 @@ public sealed class EqualizerService(IApoLocator locator, Action<string>? log = 
     public string? LastError { get; private set; }
 
     /// <summary>
+    /// Whether "config.txt" contains entries of the user or of other programs, which can change the
+    /// sound as well. As of the last <see cref="Refresh"/> or <see cref="Apply"/>.
+    /// </summary>
+    public bool HasOtherEntries { get; private set; }
+
+    /// <summary>
     /// For tests: called before every attempt to put a new file in place, with the path of the file.
     /// </summary>
     internal Action<string>? BeforeMove { get; set; }
 
-    /// <summary>Looks for Equalizer APO again.</summary>
+    /// <summary>
+    /// Looks for Equalizer APO and for other entries in its "config.txt" again. Changes no files.
+    /// </summary>
     /// <param name="outputGuid">The output endpoint in braces; null if there is none.</param>
     /// <param name="micGuid">The microphone endpoint in braces; null if there is none.</param>
-    public void Refresh(string? outputGuid, string? micGuid) => Status = locator.Detect(outputGuid, micGuid);
+    public void Refresh(string? outputGuid, string? micGuid)
+    {
+        Status = locator.Detect(outputGuid, micGuid);
+        if (Status is not { Installed: true, ConfigDir: { } dir })
+        {
+            HasOtherEntries = false;
+            return;
+        }
+
+        try
+        {
+            // As it will be after the setup, which may comment out some lines.
+            var content = Decode(ReadIfExists(Path.Combine(dir, ConfigName)) ?? []);
+            HasOtherEntries = ConfigTxtEditor.HasOtherEntries(Edit(content));
+        }
+        catch (Exception e) when (IsIoError(e))
+        {
+            log?.Invoke($"Cannot read {ConfigName} in {dir}: {e.Message}");
+        }
+    }
 
     /// <summary>
     /// Makes the settings effective. Does nothing if Equalizer APO is not installed. IO errors are
@@ -75,6 +102,7 @@ public sealed class EqualizerService(IApoLocator locator, Action<string>? log = 
             var original = ReadIfExists(path);
             var content = Decode(original ?? []);
             var updated = Edit(content);
+            HasOtherEntries = ConfigTxtEditor.HasOtherEntries(updated);
             if (updated == content)
                 return;
 

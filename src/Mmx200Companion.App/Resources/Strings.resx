@@ -189,6 +189,9 @@
   <data name="EqStaysHint" xml:space="preserve">
     <value>Changes take effect at once. The equalizer keeps working when the app is closed.</value>
   </data>
+  <data name="EqOtherEntriesHint" xml:space="preserve">
+    <value>Equalizer APO has other active entries. They affect the sound as well.</value>
+  </data>
   <data name="DiagnosticsTitle" xml:space="preserve">
     <value>Diagnostics – MMX 200 Companion (unofficial)</value>
   </data>

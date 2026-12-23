@@ -534,6 +534,30 @@ public sealed class EqualizerViewModelTests : IDisposable
         Assert.True(File.Exists(EqFile));
     }
 
+    // The user may edit "config.txt" while the app is running.
+    [Fact]
+    public void Other_entries_are_shown_after_applying_and_refreshing()
+    {
+        var config = _apoDir.File("config.txt");
+        File.WriteAllText(config, "Preamp: -1 dB\r\n");
+        var viewModel = Create();
+        var changes = new PropertyChanges(viewModel);
+        Assert.False(viewModel.HasOtherEntries);
+
+        viewModel.UseEndpoints(OutputGuid, MicGuid);
+        Assert.True(viewModel.HasOtherEntries);
+        Assert.Contains(nameof(EqualizerViewModel.HasOtherEntries), changes);
+
+        File.WriteAllText(config, ConfigTxtEditor.IncludeLine);
+        viewModel.Refresh();
+        Assert.False(viewModel.HasOtherEntries);
+
+        File.WriteAllText(config, ConfigTxtEditor.IncludeLine + "\r\nPreamp: -1 dB\r\n");
+        viewModel.Output.Bands[0].GainDb = 1;
+        _time.Advance(150);
+        Assert.True(viewModel.HasOtherEntries);
+    }
+
     [Fact]
     public void Service_is_used_in_the_background_and_its_result_shown_on_the_ui_thread()
     {
