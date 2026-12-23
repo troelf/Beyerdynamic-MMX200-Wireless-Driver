@@ -28,8 +28,12 @@ Die Oberfläche ist deutsch, wenn Windows deutsch ist, sonst englisch.
 - **Die App schickt dem Dongle keine Befehle.** Auf den Herstellerkanälen liest sie nur mit,
   denn ein geratener Befehl könnte den Dongle unbrauchbar machen. (Lautstärke, Stumm und
   Mithören laufen wie bei jedem Programm über Windows.)
-- Auch nicht dabei: Game/Chat-Mix, Firmware-Updates (dafür weiter den offiziellen Update
-  Hub nehmen), Kabelbetrieb, andere Headsets, Linux und macOS.
+- Auch nicht dabei: Game/Chat-Mix, Firmware-Updates, Kabelbetrieb, andere Headsets, Linux
+  und macOS.
+
+**Firmware-Updates** machst du weiter mit dem offiziellen Update Hub von beyerdynamic.
+**Beende die App vorher** (Rechtsklick auf das Symbol, „Beenden“): Sie hält den Dongle zum
+Mitlesen offen, und ob sich beide vertragen, ist nicht geprüft.
 
 ### Noch nicht geprüft
 
@@ -41,8 +45,10 @@ Die Oberfläche ist deutsch, wenn Windows deutsch ist, sonst englisch.
   verstellt, ist unbekannt. Regelt das Headset nur intern, sieht die App nichts davon.
 - **„verbunden“ und „getrennt“** sind erst verlässlich, wenn der Statusbericht an deinem
   Headset bestätigt ist (siehe [Diagnose](#diagnose-mitschnitt-für-stufe-2)).
-- Der **Autostart** und das **Abziehen des Dongles** im laufenden Betrieb wurden noch nicht
-  ausprobiert.
+- Der **Autostart** bei der Anmeldung nach einem Kaltstart und das **Abziehen des Dongles**
+  im laufenden Betrieb wurden noch nicht ausprobiert.
+- Auch nicht ausprobiert: wie sich die App nach einem Neustart des Dienstes
+  **Windows-Audio** und nach dem Aufwachen aus dem **Standby** verhält.
 
 ## Voraussetzungen
 
@@ -126,7 +132,8 @@ ihm nur, was es tun soll.
   systemweit ab** (Registry-Wert `DisableProtectedAudioDG=1`). Das betrifft alle
   Audiogeräte, nicht nur das Headset. Beim Deinstallieren wird der Wert laut Quelltext
   wieder entfernt.
-- Der Equalizer **wirkt auch, wenn die App beendet ist.** Abschalten kannst du ihn in der App.
+- Der Equalizer **wirkt auch, wenn die App beendet ist.** Abschalten kannst du ihn in der App,
+  solange der Dongle eingesteckt ist.
 
 **Schritte:**
 
@@ -136,12 +143,17 @@ ihm nur, was es tun soll.
    **„beyerdynamic LL Adapter“ zweimal** ankreuzen: bei der Wiedergabe („Playback devices“)
    **und** bei der Aufnahme („Capture devices“).
 4. Windows neu starten, falls du dazu aufgefordert wirst.
-5. Zeigt die App noch die Anleitung, dort auf **„Erneut prüfen“** klicken. Dann den EQ
+5. **Die Lautstärke senken, bevor du die App wieder startest** oder, falls sie noch läuft, ihr
+   kleines Fenster öffnest. Beim ersten Einrichten schaltet sie die Beispielzeilen von
+   Equalizer APO ab, darunter eine Absenkung um 6 dB. Danach ist **jedes** Gerät lauter, das
+   in Equalizer APO angekreuzt ist, nicht nur das Headset.
+6. Zeigt die App noch die Anleitung, dort auf **„Erneut prüfen“** klicken. Dann den EQ
    einschalten; er ist anfangs aus.
 
-**Kein Unterschied zu hören?** Prüfe in den Soundeinstellungen von Windows, ob beim Headset
-die Audioverbesserungen ausgeschaltet sind. Das erkennt die App nicht, und der Equalizer
-kann dann wirkungslos sein.
+**Kein Unterschied zu hören?** Equalizer APO braucht die Audioverbesserungen von Windows.
+Sieh in den Soundeinstellungen von Windows beim Headset nach, ob sie eingeschaltet sind, und
+zwar bei der Ausgabe und beim Mikrofon. Sind sie aus, dann wieder einschalten. Die App
+erkennt das nicht.
 
 ## Was die App im Ordner von Equalizer APO ändert
 
@@ -153,19 +165,23 @@ ist, richtet die App ihn ein (beim nächsten Start, beim Öffnen des kleinen Fen
   Datei wird immer wieder neu geschrieben; was du darin änderst, geht verloren.
 - In **`config.txt`** setzt sie ganz oben die Zeile `Include: mmx200-companion.txt` ein.
   Steht diese schon als erste wirksame Zeile da, bleibt sie, wo sie ist; doppelte werden
-  entfernt. (Beginnt die Datei mit einer unsichtbaren UTF-8-Kennung, kommt eine
-  Kommentarzeile davor.)
+  entfernt. In manchen Dateien steht sie erst in der zweiten Zeile, zum Beispiel unter
+  `# MMX 200 Companion`. Das ist Absicht; lass die Zeile darüber stehen.
 - **Nur beim ersten Einrichten** und nur, wenn `config.txt` noch so ist, wie Equalizer APO
   sie mitliefert: Sie kommentiert die Beispielzeilen aus (`# ` davor), also `Preamp: -6 dB`,
   `Include: example.txt` und die `GraphicEQ:`-Zeile. Hattest du die Datei schon selbst
-  geändert, bleibt alles Übrige unangetastet. Deine Einträge wirken dann zusätzlich, und
-  die App weist nicht darauf hin.
+  geändert, bleibt alles Übrige unangetastet. Deine Einträge wirken dann zusätzlich; das
+  Fenster „Equalizer“ weist darauf hin.
 - Vor der ersten Änderung sichert sie die Datei als **`config.txt.mmx200-backup`**. Diese
   Sicherung wird nie überschrieben.
 
 ## Den EQ ganz entfernen
 
 Soll der EQ nur nicht mehr wirken, genügt es, beide EQ-Schalter in der App auszuschalten.
+**Dafür muss der Dongle eingesteckt sein**, sonst sind die Schalter nicht zu sehen oder
+gesperrt. Ohne Dongle: die App beenden und in `config.txt` die Zeile
+`Include: mmx200-companion.txt` löschen. Beim nächsten Start trägt die App sie wieder ein.
+
 Ganz entfernen:
 
 1. Soll die App nicht wieder starten, in den Einstellungen „Mit Windows starten“ ausschalten.
@@ -240,11 +256,14 @@ defekte Datei mit der Endung `.bad` auf.
 
 ## Deinstallieren
 
-1. Beide EQ-Schalter ausschalten, sonst wirkt der EQ ohne die App weiter.
+1. Beide EQ-Schalter ausschalten, sonst wirkt der EQ ohne die App weiter. Dafür muss der
+   Dongle eingesteckt sein. Geht das nicht, ist Schritt 4 nötig.
 2. In den Einstellungen „Mit Windows starten“ ausschalten.
 3. Die App beenden.
-4. Wer mag, räumt jetzt auch den Ordner von Equalizer APO auf: Schritte 3 und 4 unter
-   [Den EQ ganz entfernen](#den-eq-ganz-entfernen).
+4. Den Ordner von Equalizer APO aufräumen: Schritte 3 und 4 unter
+   [Den EQ ganz entfernen](#den-eq-ganz-entfernen). Hast du den EQ in Schritt 1
+   ausgeschaltet, kannst du das auch lassen. Ohne Dongle reicht es, in `config.txt` die Zeile
+   `Include: mmx200-companion.txt` zu löschen.
 5. Die Exe löschen sowie die Ordner `%APPDATA%\Mmx200Companion` und
    `%LOCALAPPDATA%\Mmx200Companion` (und, wenn du magst, `%TEMP%\.net\Mmx200Companion`).
 
